@@ -26,7 +26,7 @@ try {
     const info=await snapshot.open();
     const started=performance.now();
     const fact=await snapshot.lookup("Who directed Inception?",{entityName:"Inception",properties:["P57"]});
-    const definition=await snapshot.lookup("What is photosynthesis?",null);
+    const definition=await snapshot.lookup("What is a quasar?",null);
     const miss=await snapshot.lookup("zzzxxyy nonexistentsubject",null);
     const elapsed=performance.now()-started;
     snapshot.close();
@@ -34,6 +34,7 @@ try {
   });
   assert.ok(result.info?.topics>=100000);
   assert.match(result.fact?.text??"",/Christopher Nolan/i);
+  assert.match(result.definition?.text??"",/galactic/i);
   assert.ok(result.definition?.url?.includes("simple.wikipedia.org"));
   assert.equal(result.miss,null);
   assert.deepEqual(errors,[]);
