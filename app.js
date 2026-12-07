@@ -1,10 +1,11 @@
 import { answerQuestion } from "./facts.js";
-import { detectQuestion, normalizeQuestion } from "./speech.js";
+import { scanTranscript, normalizeQuestion } from "./speech.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
   listener: document.querySelector(".listener"), start: $("start"), stop: $("stop"),
   status: $("mic-status"), detail: $("status-detail"), timer: $("timer"),
+  micInput: $("mic-input"), microphone: $("microphone"), findMics: $("find-mics"),
   wave: $("waveform"), test: $("test-audio"), replay: $("replay"),
   question: $("question"), answer: $("answer"), source: $("source"),
   form: $("ask-form"), ask: $("ask"), typed: $("typed-question"),
@@ -12,12 +13,20 @@ const ui = {
   local: $("local-voice"), online: $("online"),
 };
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+const mediaDevices = navigator.mediaDevices;
+const chromeVersion = Number(/\bChrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0);
+// Chrome's audio-track overload shipped on desktop before processLocally.
+const trackInputAvailable = Boolean(Recognition && mediaDevices?.enumerateDevices
+  && ("processLocally" in Recognition.prototype || (chromeVersion >= 135 && !/Android/.test(navigator.userAgent))));
 const audioAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
-const defaultDetail = "Connect your earbuds and select them as your audio output.";
+const defaultDetail = trackInputAvailable
+  ? "Connect your earbuds and select them as your audio output."
+  : "This browser uses its default microphone. Use current desktop Chrome to choose a different one.";
 const locale = "en-US";
 const state = { phase: "idle", session: null, lookup: null, speech: null, latest: null };
 const savedClips = new Map();
 let clipNumber = 0;
+let deviceRefresh = 0;
 
 const shape = [6, 17, 9, 25, 40, 22, 47, 30, 62, 80, 43, 26, 60, 88, 53, 95, 68, 31, 56, 76, 43, 59, 82, 54, 27, 48, 64, 31, 18, 39, 27, 13, 22, 8, 15, 6];
 const bars = shape.map((level) => {
@@ -38,6 +47,8 @@ function phase(name, label, detail) {
   ui.start.disabled = busy;
   ui.stop.hidden = !state.session;
   ui.timer.hidden = name !== "listening";
+  ui.microphone.disabled = busy;
+  ui.findMics.disabled = busy;
   ui.test.disabled = busy || !audioAvailable;
   ui.replay.disabled = busy || !audioAvailable;
   ui.local.disabled = busy;
@@ -50,6 +61,49 @@ function phase(name, label, detail) {
 
 function idle(detail = defaultDetail) {
   phase("idle", "Mic off", detail);
+}
+
+async function refreshMicrophones() {
+  const request = ++deviceRefresh;
+  const devices = (await mediaDevices.enumerateDevices())
+    .filter(({ kind, deviceId }) => kind === "audioinput" && deviceId && deviceId !== "default");
+  if (request === deviceRefresh) {
+    const selected = ui.microphone.value;
+    const previousLabel = ui.microphone.selectedOptions[0]?.label;
+    const options = devices.map(({ label, deviceId }, index) => new Option(label || `Microphone ${index + 1}`, deviceId));
+    const missing = selected && !devices.some(({ deviceId }) => deviceId === selected);
+    if (missing) {
+      const label = previousLabel?.replace(/ \(unavailable\)$/, "") || "Microphone";
+      const unavailable = new Option(`${label} (unavailable)`, selected);
+      unavailable.disabled = true;
+      options.push(unavailable);
+    }
+    ui.microphone.replaceChildren(new Option("Default microphone", ""), ...options);
+    ui.microphone.value = selected;
+  }
+  return devices.some(({ label }) => label);
+}
+
+async function findMicrophones() {
+  if (state.phase !== "idle") return;
+  phase("devices", "Finding mics", "Allow microphone access to see your devices.");
+  let stream;
+  let detail;
+  try {
+    if (!await refreshMicrophones()) {
+      stream = await mediaDevices.getUserMedia({ audio: true });
+      await refreshMicrophones();
+    }
+    detail = "Choose your input device, then start listening.";
+  } catch (error) {
+    detail = error.name === "NotAllowedError"
+      ? "Allow microphone access in your browser to choose a device."
+      : "Microphones couldn’t be listed. Check your audio input devices.";
+  } finally {
+    stream?.getTracks().forEach((track) => track.stop());
+    idle(detail);
+    ui.findMics.focus();
+  }
 }
 
 function elapsed(ms) {
@@ -92,17 +146,24 @@ function addClip(segment) {
   ui.clear.hidden = false;
 }
 
+function stopRecognition(segment) {
+  clearTimeout(segment.retry);
+  clearTimeout(segment.startup);
+  const recognizer = segment.recognition;
+  segment.recognition = null;
+  if (recognizer) {
+    try { recognizer.abort(); } catch { /* Recognition already ended. */ }
+  }
+}
+
 function closeSegment(session, question = "") {
   const segment = session.segment;
   if (!segment) return;
   session.segment = null;
   segment.question = question;
   segment.duration = performance.now() - segment.startedAt;
-  clearTimeout(segment.retry);
   cancelAnimationFrame(segment.frame);
-  if (segment.recognition) {
-    try { segment.recognition.abort(); } catch { /* The browser already ended recognition. */ }
-  }
+  stopRecognition(segment);
   if (segment.recorder.state !== "inactive") segment.recorder.stop();
   session.track.enabled = false;
 }
@@ -227,57 +288,89 @@ function recognize(session, segment) {
   const recognizer = new Recognition();
   const current = () => session.segment === segment && segment.recognition === recognizer;
   segment.recognition = recognizer;
+  const startedAt = performance.now();
   recognizer.lang = locale;
   recognizer.continuous = true;
   recognizer.interimResults = false;
   if ("processLocally" in recognizer) recognizer.processLocally = session.local;
 
+  function reconnect(interrupted = false) {
+    if (!current()) return;
+    const brief = performance.now() - startedAt < 1500;
+    segment.retryCount = interrupted || brief ? Math.min(segment.retryCount + 1, 6) : 0;
+    stopRecognition(segment);
+    if (interrupted || segment.retryCount > 1) {
+      ui.status.textContent = "Reconnecting";
+      ui.detail.textContent = "Still recording. Retrying question detection…";
+    }
+    const delay = segment.retryCount ? Math.min(15000, 250 * 2 ** segment.retryCount) : 150;
+    segment.retry = setTimeout(() => {
+      if (session.segment === segment) recognize(session, segment);
+    }, delay);
+  }
+
   recognizer.onstart = () => {
     if (!current()) return;
-    segment.recognitionStarted = performance.now();
+    clearTimeout(segment.startup);
+    if (ui.status.textContent !== "Listening") {
+      ui.status.textContent = "Listening";
+      ui.detail.textContent = segment.detail;
+    }
   };
   recognizer.onresult = (event) => {
     if (!current()) return;
+    segment.retryCount = 0;
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index];
       if (!result.isFinal) continue;
-      const question = detectQuestion(result[0].transcript);
-      if (!question) continue;
-      void respond(question, session);
-      return;
+      const transcript = result[0].transcript;
+      const now = performance.now();
+      const pending = segment.pending;
+      let match = scanTranscript(transcript);
+      if (!match && pending && now - pending.updatedAt < 2500) {
+        match = scanTranscript(`${pending.text} ${transcript}`);
+      }
+      if (match?.question) {
+        void respond(match.question, session);
+        return;
+      }
+      segment.pending = match?.fragment ? { text: match.fragment, updatedAt: now } : null;
     }
   };
   recognizer.onerror = (event) => {
-    if (!current() || event.error === "no-speech" || event.error === "aborted") return;
+    if (!current()) return;
+    if (event.error === "no-speech" || event.error === "aborted") {
+      reconnect();
+      return;
+    }
+    if (event.error === "network" || (event.error === "audio-capture" && session.track.readyState === "live")) {
+      reconnect(true);
+      return;
+    }
     const messages = {
       "not-allowed": "Speech recognition was blocked. Allow microphone access in your browser.",
       "service-not-allowed": "Your browser’s speech service is unavailable. Try Chrome or on-device recognition.",
-      "network": "The speech service could not connect. Try again or switch to on-device recognition.",
       "audio-capture": "The browser couldn’t access your microphone. Check your input device.",
       "language-not-supported": "This browser couldn’t start English speech recognition.",
     };
     stopListening(messages[event.error] ?? "Speech recognition stopped. Start listening to try again.");
   };
-  recognizer.onend = () => {
-    if (!current()) return;
-    const fast = performance.now() - segment.recognitionStarted < 1500;
-    segment.fastEnds = fast ? segment.fastEnds + 1 : 0;
-    if (segment.fastEnds > 3) {
-      stopListening("The speech service stopped repeatedly. Try Chrome or switch recognition mode.");
-      return;
-    }
-    segment.recognition = null;
-    segment.retry = setTimeout(() => {
-      if (session.segment === segment) recognize(session, segment);
-    }, 350);
-  };
-  segment.recognitionStarted = performance.now();
+  recognizer.onend = () => reconnect();
+  segment.startup = setTimeout(() => reconnect(true), 12000);
   try {
-    recognizer.start(session.track);
-  } catch {
-    try {
-      recognizer.start();
-    } catch {
+    if (session.useTrack) recognizer.start(session.track);
+    else recognizer.start();
+  } catch (error) {
+    if (session.useTrack && ["TypeError", "NotSupportedError"].includes(error.name)) {
+      if (session.deviceId) {
+        stopListening("This browser couldn’t use the selected microphone for speech recognition. Try current desktop Chrome.");
+      } else {
+        session.useTrack = false;
+        reconnect(true);
+      }
+    } else if (["InvalidStateError", "AbortError", "NetworkError"].includes(error.name)) {
+      reconnect(true);
+    } else {
       stopListening("Speech recognition couldn’t start. Check browser support and microphone access.");
     }
   }
@@ -288,7 +381,8 @@ function startSegment(session, detail = "") {
     session.track.enabled = true;
     const recorder = new MediaRecorder(session.stream, { audioBitsPerSecond: 32000 });
     const segment = {
-      recorder, number: ++clipNumber, chunks: [], startedAt: performance.now(), duration: 0, fastEnds: 0,
+      recorder, number: ++clipNumber, chunks: [], startedAt: performance.now(), duration: 0, retryCount: 0,
+      detail: detail || "Recording and checking for spoken questions.",
     };
     session.segment = segment;
     recorder.ondataavailable = ({ data }) => {
@@ -300,7 +394,7 @@ function startSegment(session, detail = "") {
     };
     recorder.start(1000);
     ui.timer.textContent = "0:00";
-    phase("listening", "Listening", detail || "Recording now. A spoken trivia question ends this clip.");
+    phase("listening", "Starting detection", "Recording. Starting speech recognition…");
     watchWave(session, segment);
     recognize(session, segment);
   } catch {
@@ -323,11 +417,12 @@ async function prepareLocalVoice(session) {
 
 async function startListening() {
   if (state.phase !== "idle") return;
-  if (!Recognition || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+  if (!Recognition || !mediaDevices?.getUserMedia || !window.MediaRecorder) {
     idle("Microphone listening requires Chrome on a secure page. You can still type questions below.");
     return;
   }
-  const session = { local: ui.local.checked };
+  const deviceId = trackInputAvailable ? ui.microphone.value : "";
+  const session = { local: ui.local.checked, deviceId, useTrack: trackInputAvailable };
   state.session = session;
   phase("starting", "Starting", "Allow microphone access when your browser asks.");
   ui.stop.focus();
@@ -342,17 +437,18 @@ async function startListening() {
     if (session.local) await prepareLocalVoice(session);
     if (state.session !== session) return;
     ui.detail.textContent = "Allow microphone access when your browser asks.";
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
-    });
+    const audio = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
+    if (session.deviceId) audio.deviceId = { exact: session.deviceId };
+    const stream = await mediaDevices.getUserMedia({ audio });
     if (state.session !== session) {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
     session.stream = stream;
     session.track = stream.getAudioTracks()[0];
+    if (trackInputAvailable) void refreshMicrophones().catch(() => {});
     session.track.addEventListener("ended", () => {
-      if (state.session === session) stopListening("The microphone disconnected. Reconnect it and start listening again.");
+      if (state.session === session) stopListening("The microphone disconnected. Reconnect it or choose another input.");
     });
     if (session.context) {
       try {
@@ -368,8 +464,10 @@ async function startListening() {
     if (state.session !== session) return;
     if (error.name === "NotAllowedError") {
       stopListening("Microphone access was denied. Allow it in your browser and try again.");
-    } else if (error.name === "NotFoundError") {
-      stopListening("No microphone was found. Connect or enable one, then try again.");
+    } else if (error.name === "NotFoundError" || error.name === "OverconstrainedError") {
+      stopListening(session.deviceId
+        ? "The selected microphone is unavailable. Reconnect it or choose another input."
+        : "No microphone was found. Connect or enable one, then try again.");
     } else {
       stopListening(session.stream || !session.local ? "The microphone couldn’t start. Check your input device." : error.message);
     }
@@ -378,6 +476,13 @@ async function startListening() {
 
 ui.start.addEventListener("click", startListening);
 ui.stop.addEventListener("click", () => stopListening());
+ui.micInput.hidden = !trackInputAvailable;
+if (trackInputAvailable) {
+  ui.findMics.addEventListener("click", findMicrophones);
+  const updateDevices = () => { void refreshMicrophones().catch(() => {}); };
+  mediaDevices.addEventListener("devicechange", updateDevices);
+  updateDevices();
+}
 ui.test.addEventListener("click", async () => {
   phase("speaking", "Testing audio", "Listen for the test message in your earbuds.");
   const played = await speak("Trivia Listener audio test. You’re ready to listen.");

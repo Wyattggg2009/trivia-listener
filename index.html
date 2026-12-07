@@ -32,6 +32,15 @@
           <h2 id="listener-title">Microphone</h2>
           <span class="pill"><i aria-hidden="true"></i><span id="mic-status" role="status">Mic off</span></span>
         </div>
+        <div class="mic-input" id="mic-input">
+          <label for="microphone">Input device</label>
+          <div class="mic-input-row">
+            <select id="microphone">
+              <option value="">Default microphone</option>
+            </select>
+            <button type="button" class="button button-detect" id="find-mics">Find microphones</button>
+          </div>
+        </div>
         <div class="waveform" id="waveform" aria-hidden="true"></div>
         <p id="status-detail" class="status-detail" aria-live="polite">Connect your earbuds and select them as your audio output.</p>
         <div class="mic-actions">
@@ -83,7 +92,7 @@
       </div>
     </details>
     <footer>
-      <p>Keep this page open while listening. Only record with everyone’s knowledge and consent.</p>
+      <p>Keep this page open and your device awake while listening. Only record with everyone’s knowledge and consent.</p>
     </footer>
   </main>
 </body>

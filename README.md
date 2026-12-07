@@ -11,8 +11,9 @@ Trivia Listener detects spoken English trivia questions, ends the current audio 
 ## Use it
 
 1. Connect your earbuds and select them in your device’s audio settings. Use **Test earbud audio** to check that the sound reaches them.
-2. Click **Start listening** and allow microphone access. Ask a question such as “What is the largest planet?” and pause at the end of the question.
-3. Use **Stop listening** to end the session. Play or download each completed clip from **Recordings** before closing or refreshing the tab.
+2. In Chrome 135 or newer on a computer, click **Find microphones** and allow microphone access. Choose the input device you want to use. Browsers without audio-track recognition use their default microphone.
+3. Click **Start listening**. Ask a question such as “What is the largest planet?” and pause at the end. The app uses the same microphone again after reading the answer.
+4. Use **Stop listening** to end the session or change microphones. Play or download each completed clip from **Recordings** before closing or refreshing the tab.
 
 Keep the page open and the device awake while listening. For a microphone-free test, type a question and click **Ask**.
 
@@ -23,4 +24,5 @@ Keep the page open and the device awake while listening. For a microphone-free t
 - By default, your browser may process microphone audio through its speech service. **Recognize speech on this device** uses Chrome’s English language pack where supported.
 - Online lookup sends detected questions or search terms to Wikipedia or Wikidata. Turn it off for a small set of built-in answers. No API key is needed.
 - Question detection uses the browser’s final transcript. Give the question a brief pause and repeat it if it was missed. For general knowledge, the app may read a relevant excerpt and link to the article.
+- Recording continues while the app retries temporary speech-service interruptions. If permission is denied or the selected microphone disconnects, reconnect or choose an input and start again.
 - Audio follows your device’s selected output. The browser needs an installed or available text-to-speech voice.

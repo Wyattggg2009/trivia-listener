@@ -3,6 +3,10 @@ const request = /^(?:can|could|would) (?:you|anyone|somebody) (?:please )?(?:tel
 const indirect = /^(?:does|do) (?:anyone|anybody|someone|you) know\s+/i;
 const beginsQuestion = /^(?:who(?:se|'s)?|wh(?:at|ere|en|ich|y)(?:'s|'re)?|how(?:'s)?|(?:is|are|was|were|can|could|do|does|did|has|have|had|will|would|should)\s+(?:the|a|an|he|she|it|they|we|you|there|[a-z]+))\b/i;
 const statement = /^(?:(?:what|where|how|when|why) (?:i|you|we|they|he|she|it)\b|what happened (?:was|is)\b|how (?:nice|great|funny)\b)/i;
+const clauseBreak = /[,;:]\s*|\s+[—–]\s+|\b(?:my question is|here's a question|got a question|(?:quick|trivia|next|another) question(?: is)?)\s+/i;
+const embeddedQuestion = /\b(?:(?:what|where|when|why|how)(?:'s|\s+(?:is|are|was|were|did|do|does|can|could|has|have|many|much))|who(?:'s|\s+(?:is|was|were|wrote|invented|discovered|won|played)))\b/gi;
+const indirectEnding = /\b(?:about|knows?|knew|wonder|wondering|remembers?|forgot|forget|learn(?:s|ed|ing)?|find out|tell|told|saying|said|asked|explains?|whether)(?:\s+(?:me|us|you|exactly|already)){0,2}$/i;
+const incomplete = /\b(?:a|an|the|of|for|in|on|to|at|from|and|or|with|is|are|was|were|did|do|does|can|could|has|have|many|much)$/i;
 const sentenceBoundary = new Intl.Segmenter("en", { granularity: "sentence" });
 
 export function normalizeQuestion(text) {
@@ -13,16 +17,25 @@ export function normalizeQuestion(text) {
     .replace(/^when'?s\b/i, "When is");
 }
 
-export function detectQuestion(transcript) {
+export function scanTranscript(transcript) {
+  let fragment;
   for (const { segment } of sentenceBoundary.segment(transcript.replaceAll("’", "'"))) {
     const line = segment.trim().replace(/[?!.]+$/, "").replace(/\s+/g, " ");
-    const starts = [line, ...line.split(/[,;:]\s*|\s+[—–]\s+|\b(?:my question is|here's a question|got a question|quick question|trivia question)\s+/i).slice(1)];
+    const starts = [line, ...line.split(clauseBreak).slice(1)];
+    for (const match of line.matchAll(embeddedQuestion)) {
+      if (match.index && !indirectEnding.test(line.slice(0, match.index).trimEnd())) {
+        starts.push(line.slice(match.index));
+      }
+    }
     for (const part of starts) {
       const candidate = normalizeQuestion(part.trim().replace(leadIn, "").replace(request, "").replace(indirect, ""));
-      if (candidate.length < 8 || candidate.length > 280) continue;
-      if (statement.test(candidate)) continue;
-      if (beginsQuestion.test(candidate)) return `${candidate}?`;
+      if (candidate.length > 280 || statement.test(candidate) || !beginsQuestion.test(candidate)) continue;
+      if (candidate.split(" ").length < 3 || incomplete.test(candidate)) {
+        fragment = candidate;
+      } else {
+        return { question: `${candidate}?` };
+      }
     }
   }
-  return null;
+  return fragment ? { fragment } : null;
 }
