@@ -371,7 +371,9 @@ export async function answerQuestion(question, { online, signal = new AbortContr
   // Prefer actual facts. An article excerpt is context, not necessarily a direct answer.
   if (local && (!local.excerpt || !online)) return local;
   if (!online || signal.aborted) return local ?? null;
-  if (rememberedAnswers.has(key)) return rememberedAnswers.get(key);
+  const cached = rememberedAnswers.get(key);
+  if (cached && Date.now() - cached.at < 300000) return cached.answer;
+  if (cached) rememberedAnswers.delete(key);
 
   let answer;
   let onlineError;
@@ -384,11 +386,12 @@ export async function answerQuestion(question, { online, signal = new AbortContr
       catch (error) { onlineError ??= error; }
     }
   }
-  signal.throwIfAborted();
+  // Retain relevant local source context if the network deadline expires.
+  if (signal.aborted && !local) signal.throwIfAborted();
   answer ??= local;
   if (answer && !answer.excerpt) {
     if (rememberedAnswers.size >= 96) rememberedAnswers.delete(rememberedAnswers.keys().next().value);
-    rememberedAnswers.set(key, answer);
+    rememberedAnswers.set(key, { answer, at: Date.now() });
   }
   if (!answer && onlineError) throw onlineError;
   return answer ?? null;
