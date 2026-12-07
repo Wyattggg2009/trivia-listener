@@ -8,6 +8,12 @@ Trivia Listener detects spoken English trivia questions, ends the current audio 
 2. Run `python3 server.py`. On Windows, use `py server.py`.
 3. Open [http://localhost:3000](http://localhost:3000) in Google Chrome on the device with your mic and earbuds.
 
+## Chromebook / browser-only use
+
+The frontend can also run on an HTTPS static host such as GitHub Pages, without installing Python or Node on the Chromebook. If Pages is enabled, open its published URL in Chrome. In repository Settings → Pages, select the branch to publish and its root folder (only publish a branch you have reviewed). Microphone permissions and speech support depend on the browser and device policy.
+
+In static mode, the built-in trivia facts and optional live Wikipedia/Wikidata lookup work without a Python server. The full SQLite lookup does **not** work on static hosting; it still requires the Python server. The footer identifies which mode is active. On supported browsers, listening also requests a screen wake lock; device policies or battery conditions may deny it.
+
 ## Use it
 
 1. Connect your earbuds and select them in your device’s audio settings. Use **Test earbud audio** to check that the sound reaches them.
