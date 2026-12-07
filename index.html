@@ -96,6 +96,8 @@
     <footer>
       <p>Keep this page open while listening. On supported browsers, the app asks the device to keep the screen awake during a listening session. Only record with everyone’s knowledge and consent.</p>
       <p id="knowledge-status" role="status" aria-live="polite">Checking the knowledge database…</p>
+      <button type="button" class="button button-outline" id="load-snapshot" hidden>Load full browser knowledge</button>
+      <button type="button" class="button button-outline" id="close-snapshot" hidden>Unload database</button>
       <p class="knowledge" id="knowledge" hidden>
         <a href="knowledge.sqlite" download>Download knowledge database</a>
         <span id="knowledge-count"></span>
