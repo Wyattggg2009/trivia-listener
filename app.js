@@ -1,3 +1,4 @@
+import { createBrowserSnapshot } from "./browser-snapshot.js";
 import { localAIAvailability, answerWithLocalAI } from "./local-ai.js";
 import { answerQuestion } from "./facts.js";
 import { openKnowledgeDatabase } from "./knowledge-client.js";
@@ -14,9 +15,21 @@ const ui = {
   form: $("ask-form"), ask: $("ask"), typed: $("typed-question"),
   clips: $("clips"), noClips: $("no-clips"), clear: $("clear"),
   local: $("local-voice"), online: $("online"), ai: $("ai-fallback"), aiStatus: $("ai-status"),
+  loadSnapshot: $("load-snapshot"), closeSnapshot: $("close-snapshot"),
   knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"), knowledgeStatus: $("knowledge-status"),
 };
-const database = openKnowledgeDatabase();
+const serverDatabase = openKnowledgeDatabase();
+const browserDatabase = createBrowserSnapshot();
+const database = {
+  info: serverDatabase.info,
+  async lookup(question, relation, signal) {
+    if (browserDatabase.info) {
+      const local = await browserDatabase.lookup(question, relation, signal);
+      if (local || signal?.aborted) return local;
+    }
+    return serverDatabase.lookup(question, relation, signal);
+  }
+};
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const mediaDevices = navigator.mediaDevices;
 const chromeVersion = Number(/\bChrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0);
@@ -556,13 +569,40 @@ localAIAvailability().then((availability) => {
       ? "This browser model is not installed or ready. No automatic download is started. Normal fact lookup still works."
       : "On-device AI is not supported on this browser or device. Normal fact lookup still works.";
 });
-database.info.then((info) => {
-  if (!info) {
-    ui.knowledgeStatus.textContent = "Browser-only mode: built-in facts are available. Enable online lookup for more questions. The full SQLite database requires the Python server.";
-    return;
-  }
-  ui.knowledgeStatus.textContent = "Full knowledge database connected.";
-  const format = new Intl.NumberFormat("en-US");
-  ui.knowledgeCount.textContent = `${format.format(info.topics)} topics and ${format.format(info.facts)} facts`;
+const formatCount = new Intl.NumberFormat("en-US");
+let snapshotAttempt = 0;
+function showDatabase(info) {
+  ui.knowledgeStatus.textContent = info.mode === "browser"
+    ? "Full SQLite knowledge loaded on this device. Local searches do not send questions to a server."
+    : "Full server knowledge database connected.";
+  ui.knowledgeCount.textContent = `${formatCount.format(info.topics)} topics and ${formatCount.format(info.facts)} facts`;
   ui.knowledge.hidden = false;
+  ui.knowledge.querySelector("a").href = info.mode === "browser" ? "data/knowledge.sqlite.gz" : "knowledge.sqlite";
+  ui.knowledge.querySelector("a").textContent = info.mode === "browser" ? "Download compressed knowledge database" : "Download knowledge database";
+  ui.loadSnapshot.hidden = true;
+  ui.closeSnapshot.hidden = info.mode !== "browser";
+}
+function basicMode(message = "Built-in facts and optional web lookup are available. Load the full database to search locally.") {
+  ui.knowledgeStatus.textContent = message;
+  ui.knowledge.hidden = true;
+  ui.loadSnapshot.hidden = false;
+  ui.loadSnapshot.disabled = false;
+  ui.closeSnapshot.hidden = true;
+}
+database.info.then(info => info ? showDatabase(info) : basicMode());
+ui.loadSnapshot.addEventListener("click", async () => {
+  const attempt = ++snapshotAttempt;
+  ui.loadSnapshot.disabled = true;
+  ui.closeSnapshot.hidden = false;
+  ui.knowledgeStatus.textContent = "Downloading and opening the full knowledge database. You can still ask questions.";
+  const info = await browserDatabase.open();
+  if (attempt !== snapshotAttempt) return;
+  if (info) showDatabase(info);
+  else basicMode("Full database could not load. Use the prepared static build and check device memory or connection.");
 });
+ui.closeSnapshot.addEventListener("click", () => {
+  snapshotAttempt++;
+  browserDatabase.close();
+  basicMode("Database unloaded. Built-in and web answers are still available.");
+});
+window.addEventListener("pagehide", event => { if (!event.persisted) browserDatabase.close(); });
