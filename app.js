@@ -13,7 +13,7 @@ const ui = {
   form: $("ask-form"), ask: $("ask"), typed: $("typed-question"),
   clips: $("clips"), noClips: $("no-clips"), clear: $("clear"),
   local: $("local-voice"), online: $("online"),
-  knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"),
+  knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"), knowledgeStatus: $("knowledge-status"),
 };
 const database = openKnowledgeDatabase();
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -172,10 +172,29 @@ function closeSegment(session, question = "") {
   session.track.enabled = false;
 }
 
+async function keepScreenAwake(session) {
+  if (!navigator.wakeLock?.request || document.visibilityState !== "visible"
+    || state.session !== session || session.wakePending || (session.wakeLock && !session.wakeLock.released)) return;
+  session.wakePending = true;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (state.session !== session || document.visibilityState !== "visible") {
+      await lock.release();
+      return;
+    }
+    session.wakeLock = lock;
+    lock.addEventListener("release", () => {
+      if (session.wakeLock === lock) session.wakeLock = null;
+    }, { once: true });
+  } catch { /* Optional: device or browser policy may deny the wake lock. */ }
+  finally { session.wakePending = false; }
+}
+
 function stopListening(detail = "Listening stopped. Your clips are below.") {
   const session = state.session;
   if (!session) return;
   state.session = null;
+  if (session.wakeLock) void session.wakeLock.release().catch(() => {});
   closeSegment(session);
   session.input?.disconnect();
   session.stream?.getTracks().forEach((track) => track.stop());
@@ -449,6 +468,7 @@ async function startListening() {
       }
     }
     startSegment(session);
+    if (state.session === session) void keepScreenAwake(session);
   } catch (error) {
     if (state.session !== session) return;
     if (error.name === "NotAllowedError") {
@@ -463,6 +483,9 @@ async function startListening() {
   }
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.session?.stream) void keepScreenAwake(state.session);
+});
 ui.start.addEventListener("click", startListening);
 ui.stop.addEventListener("click", () => stopListening());
 window.addEventListener("online", () => {
@@ -513,7 +536,11 @@ ui.clear.addEventListener("click", () => {
 idle();
 prepareVoice();
 database.info.then((info) => {
-  if (!info) return;
+  if (!info) {
+    ui.knowledgeStatus.textContent = "Browser-only mode: built-in facts are available. Enable online lookup for more questions. The full SQLite database requires the Python server.";
+    return;
+  }
+  ui.knowledgeStatus.textContent = "Full knowledge database connected.";
   const format = new Intl.NumberFormat("en-US");
   ui.knowledgeCount.textContent = `${format.format(info.topics)} topics and ${format.format(info.facts)} facts`;
   ui.knowledge.hidden = false;
