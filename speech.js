@@ -1,7 +1,8 @@
+import { questionVariants, answerClue } from "./questions.js";
 const leadIn = /^(?:(?:hey(?: trivia(?: listener)?)?|okay|ok|so|well|and|but|now|um|uh|alright)[,\s]+)+/i;
 const request = /^(?:can|could|would) (?:you|anyone|somebody) (?:please )?(?:tell me|say|answer|remember)\s+/i;
 const indirect = /^(?:does|do) (?:anyone|anybody|someone|you) know\s+/i;
-const beginsQuestion = /^(?:who(?:se|'s)?|wh(?:at|ere|en|ich|y)(?:'s|'re)?|how(?:'s)?|(?:is|are|was|were|can|could|do|does|did|has|have|had|will|would|should)\s+(?:the|a|an|he|she|it|they|we|you|there|[a-z]+))\b/i;
+const beginsQuestion = /^(?:name|identify|define|true or false|in what year|who(?:se|'s)?|wh(?:at|ere|en|ich|y)(?:'s|'re)?|how(?:'s)?|(?:is|are|was|were|can|could|do|does|did|has|have|had|will|would|should)\s+(?:the|a|an|he|she|it|they|we|you|there|[a-z]+))\b/i;
 const statement = /^(?:(?:what|where|how|when|why) (?:i|you|we|they|he|she|it)\b|what happened (?:was|is)\b|how (?:nice|great|funny)\b)/i;
 const clauseBreak = /[,;:]\s*|\s+[—–]\s+|\b(?:my question is|here's a question|got a question|(?:quick|trivia|next|another) question(?: is)?)\s+/i;
 const embeddedQuestion = /\b(?:(?:what|where|when|why|how)(?:'s|\s+(?:is|are|was|were|did|do|does|can|could|has|have|many|much))|who(?:'s|\s+(?:is|was|were|wrote|invented|discovered|won|played)))\b/gi;
@@ -30,6 +31,8 @@ export function scanTranscript(transcript) {
     }
     for (const part of starts) {
       const candidate = normalizeQuestion(part.trim().replace(leadIn, "").replace(request, "").replace(indirect, ""));
+      const knownClue = questionVariants(candidate).some((variant) => Boolean(answerClue(variant)));
+      if (knownClue && candidate.length <= 280) return { question: `${candidate}?` };
       if (candidate.length > 280 || statement.test(candidate) || !beginsQuestion.test(candidate)) continue;
       if (candidate.split(" ").length < 3 || (incomplete.test(candidate) && !locationQuestion.test(candidate))) {
         fragment = candidate;
