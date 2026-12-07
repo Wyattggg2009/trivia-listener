@@ -15,7 +15,7 @@ from knowledge import database_info, lookup
 ROOT = Path(__file__).resolve().parent
 STATIC_FILES = frozenset({
     "/", "/index.html", "/styles.css", "/app.js", "/facts.js", "/facts-data.js", "/speech.js",
-    "/knowledge-client.js", "/voice.js", "/voice-worker.js", "/trivia-listener.zip",
+    "/knowledge-client.js", "/questions.js", "/local-ai.js", "/narrator.js", "/browser-snapshot.js", "/snapshot-worker.js", "/snapshot-lookup.js", "/voice.js", "/voice-worker.js", "/trivia-listener.zip",
     "/vendor/pico/svoxpico.js", "/vendor/pico/svoxpico.wasm.gz",
     "/vendor/pico/en-US_lh0_sg.bin.gz", "/vendor/pico/en-US_ta.bin.gz",
 })

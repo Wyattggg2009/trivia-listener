@@ -1,3 +1,6 @@
+import { narrateAnswer } from "./narrator.js";
+import { createBrowserSnapshot } from "./browser-snapshot.js";
+import { localAIAvailability, answerWithLocalAI } from "./local-ai.js";
 import { answerQuestion } from "./facts.js";
 import { openKnowledgeDatabase } from "./knowledge-client.js";
 import { scanTranscript, normalizeQuestion } from "./speech.js";
@@ -12,10 +15,22 @@ const ui = {
   question: $("question"), answer: $("answer"), source: $("source"),
   form: $("ask-form"), ask: $("ask"), typed: $("typed-question"),
   clips: $("clips"), noClips: $("no-clips"), clear: $("clear"),
-  local: $("local-voice"), online: $("online"),
-  knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"),
+  local: $("local-voice"), online: $("online"), ai: $("ai-fallback"), aiStatus: $("ai-status"), narrator: $("narrator-mode"),
+  loadSnapshot: $("load-snapshot"), closeSnapshot: $("close-snapshot"),
+  knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"), knowledgeStatus: $("knowledge-status"),
 };
-const database = openKnowledgeDatabase();
+const serverDatabase = openKnowledgeDatabase();
+const browserDatabase = createBrowserSnapshot();
+const database = {
+  info: serverDatabase.info,
+  async lookup(question, relation, signal) {
+    if (browserDatabase.info) {
+      const local = await browserDatabase.lookup(question, relation, signal);
+      if (local || signal?.aborted) return local;
+    }
+    return serverDatabase.lookup(question, relation, signal);
+  }
+};
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const mediaDevices = navigator.mediaDevices;
 const chromeVersion = Number(/\bChrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0);
@@ -29,6 +44,7 @@ const locale = "en-US";
 const state = { phase: "idle", session: null, lookup: null, speech: null, latest: null };
 const savedClips = new Map();
 let clipNumber = 0;
+let narrationCount = 0;
 let deviceRefresh = 0;
 
 const shape = [6, 17, 9, 25, 40, 22, 47, 30, 62, 80, 43, 26, 60, 88, 53, 95, 68, 31, 56, 76, 43, 59, 82, 54, 27, 48, 64, 31, 18, 39, 27, 13, 22, 8, 15, 6];
@@ -172,10 +188,29 @@ function closeSegment(session, question = "") {
   session.track.enabled = false;
 }
 
+async function keepScreenAwake(session) {
+  if (!navigator.wakeLock?.request || document.visibilityState !== "visible"
+    || state.session !== session || session.wakePending || (session.wakeLock && !session.wakeLock.released)) return;
+  session.wakePending = true;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (state.session !== session || document.visibilityState !== "visible") {
+      await lock.release();
+      return;
+    }
+    session.wakeLock = lock;
+    lock.addEventListener("release", () => {
+      if (session.wakeLock === lock) session.wakeLock = null;
+    }, { once: true });
+  } catch { /* Optional: device or browser policy may deny the wake lock. */ }
+  finally { session.wakePending = false; }
+}
+
 function stopListening(detail = "Listening stopped. Your clips are below.") {
   const session = state.session;
   if (!session) return;
   state.session = null;
+  if (session.wakeLock) void session.wakeLock.release().catch(() => {});
   closeSegment(session);
   session.input?.disconnect();
   session.stream?.getTracks().forEach((track) => track.stop());
@@ -222,24 +257,36 @@ async function respond(question, session = null) {
   if (session) closeSegment(session, question);
   const controller = new AbortController();
   state.lookup = controller;
-  const timeout = setTimeout(() => controller.abort(), 4200);
+  const searchTimeout = new AbortController();
+  const timeout = setTimeout(() => searchTimeout.abort(), 9000);
+  const searchSignal = AbortSignal.any([controller.signal, searchTimeout.signal]);
   phase("thinking", "Finding answer", session ? "The mic is paused while the answer loads." : "Looking up your typed question.");
   showAnswer(question);
   const online = ui.online.checked;
   let result;
+  let failed = false;
   try {
-    result = await answerQuestion(normalizeQuestion(question), { online, signal: controller.signal, database });
-    result ??= { text: online ? "I couldn’t verify that answer." : "That’s outside the offline answers." };
+    result = await answerQuestion(normalizeQuestion(question), { online, signal: searchSignal, database });
   } catch {
-    result = { text: controller.signal.aborted ? "The lookup timed out." : "The online lookup is unavailable." };
+    failed = true;
   } finally {
     clearTimeout(timeout);
   }
   if (state.lookup !== controller) return;
+  if (!result && ui.ai.checked && !controller.signal.aborted) {
+    ui.detail.textContent = "Trying the on-device AI model. Its answer may be wrong.";
+    const aiSignal = AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]);
+    result = await answerWithLocalAI(question, { signal: aiSignal });
+  }
+  result ??= { text: failed ? (searchTimeout.signal.aborted ? "Search timed out. Try repeating the question." : "Search unavailable. Check your connection or try rephrasing.") : online ? "No reliable match. Try repeating the question with the subject or another clue." : "No match in the available offline facts. Enable online lookup for more coverage.", spoken: "No reliable match. Please rephrase." };
+  if (state.lookup !== controller) return;
   result.spoken ??= result.text;
+  if (result.excerpt) {
+    result = { ...result, text: `Source context (not a confirmed short answer): ${result.text}`, spoken: `Possible answer context: ${result.spoken}` };
+  }
   showAnswer(question, result);
   phase("speaking", "Reading answer", session ? "The mic stays paused while the answer plays." : "Playing through your device’s selected audio output.");
-  const played = await speak(result.spoken);
+  const played = await speak(ui.narrator.checked ? narrateAnswer(result, narrationCount++) : result.spoken);
   if (session && played) await new Promise((resolve) => setTimeout(resolve, 70));
   if (state.lookup !== controller) return;
   state.lookup = null;
@@ -322,7 +369,7 @@ function recognize(session, segment) {
       const now = performance.now();
       const pending = segment.pending;
       let match = scanTranscript(transcript);
-      if (!match && pending && now - pending.updatedAt < 2500) {
+      if ((!match || match.fragment) && pending && now - pending.updatedAt < 4500) {
         match = scanTranscript(`${pending.text} ${transcript}`);
       }
       if (match?.question) {
@@ -449,6 +496,7 @@ async function startListening() {
       }
     }
     startSegment(session);
+    if (state.session === session) void keepScreenAwake(session);
   } catch (error) {
     if (state.session !== session) return;
     if (error.name === "NotAllowedError") {
@@ -463,6 +511,9 @@ async function startListening() {
   }
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.session?.stream) void keepScreenAwake(state.session);
+});
 ui.start.addEventListener("click", startListening);
 ui.stop.addEventListener("click", () => stopListening());
 window.addEventListener("online", () => {
@@ -512,9 +563,48 @@ ui.clear.addEventListener("click", () => {
 
 idle();
 prepareVoice();
-database.info.then((info) => {
-  if (!info) return;
-  const format = new Intl.NumberFormat("en-US");
-  ui.knowledgeCount.textContent = `${format.format(info.topics)} topics and ${format.format(info.facts)} facts`;
-  ui.knowledge.hidden = false;
+localAIAvailability().then((availability) => {
+  ui.ai.disabled = availability !== "available";
+  ui.aiStatus.textContent = availability === "available"
+    ? "Optional local AI is ready. It uses question text only and may give incorrect answers. It does not verify sources."
+    : availability === "downloadable" || availability === "downloading"
+      ? "This browser model is not installed or ready. No automatic download is started. Normal fact lookup still works."
+      : "On-device AI is not supported on this browser or device. Normal fact lookup still works.";
 });
+const formatCount = new Intl.NumberFormat("en-US");
+let snapshotAttempt = 0;
+function showDatabase(info) {
+  ui.knowledgeStatus.textContent = info.mode === "browser"
+    ? "Full SQLite knowledge loaded on this device. Local searches do not send questions to a server."
+    : "Full server knowledge database connected.";
+  ui.knowledgeCount.textContent = `${formatCount.format(info.topics)} topics and ${formatCount.format(info.facts)} facts`;
+  ui.knowledge.hidden = false;
+  ui.knowledge.querySelector("a").href = info.mode === "browser" ? "data/knowledge.sqlite.gz" : "knowledge.sqlite";
+  ui.knowledge.querySelector("a").textContent = info.mode === "browser" ? "Download compressed knowledge database" : "Download knowledge database";
+  ui.loadSnapshot.hidden = true;
+  ui.closeSnapshot.hidden = info.mode !== "browser";
+}
+function basicMode(message = "Built-in facts and optional web lookup are available. Load the full database to search locally.") {
+  ui.knowledgeStatus.textContent = message;
+  ui.knowledge.hidden = true;
+  ui.loadSnapshot.hidden = false;
+  ui.loadSnapshot.disabled = false;
+  ui.closeSnapshot.hidden = true;
+}
+database.info.then(info => info ? showDatabase(info) : basicMode());
+ui.loadSnapshot.addEventListener("click", async () => {
+  const attempt = ++snapshotAttempt;
+  ui.loadSnapshot.disabled = true;
+  ui.closeSnapshot.hidden = false;
+  ui.knowledgeStatus.textContent = "Downloading and opening the full knowledge database. You can still ask questions.";
+  const info = await browserDatabase.open();
+  if (attempt !== snapshotAttempt) return;
+  if (info) showDatabase(info);
+  else basicMode("Full database could not load. Use the prepared static build and check device memory or connection.");
+});
+ui.closeSnapshot.addEventListener("click", () => {
+  snapshotAttempt++;
+  browserDatabase.close();
+  basicMode("Database unloaded. Built-in and web answers are still available.");
+});
+window.addEventListener("pagehide", event => { if (!event.persisted) browserDatabase.close(); });
