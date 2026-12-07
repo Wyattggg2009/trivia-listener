@@ -6,7 +6,8 @@ const statement = /^(?:(?:what|where|how|when|why) (?:i|you|we|they|he|she|it)\b
 const clauseBreak = /[,;:]\s*|\s+[—–]\s+|\b(?:my question is|here's a question|got a question|(?:quick|trivia|next|another) question(?: is)?)\s+/i;
 const embeddedQuestion = /\b(?:(?:what|where|when|why|how)(?:'s|\s+(?:is|are|was|were|did|do|does|can|could|has|have|many|much))|who(?:'s|\s+(?:is|was|were|wrote|invented|discovered|won|played)))\b/gi;
 const indirectEnding = /\b(?:about|knows?|knew|wonder|wondering|remembers?|forgot|forget|learn(?:s|ed|ing)?|find out|tell|told|saying|said|asked|explains?|whether)(?:\s+(?:me|us|you|exactly|already)){0,2}$/i;
-const incomplete = /\b(?:a|an|the|of|for|in|on|to|at|from|and|or|with|is|are|was|were|did|do|does|can|could|has|have|many|much)$/i;
+const incomplete = /\b(?:a|an|the|of|for|in|on|to|at|from|and|or|with|is|are|was|were|did|does|can|could|many|much)$/i;
+const locationQuestion = /^(?:what|which) (?:country|city|state|nation|continent|ocean|sea|region|year) (?:is|are|was|were) .+ in$/i;
 const sentenceBoundary = new Intl.Segmenter("en", { granularity: "sentence" });
 
 export function normalizeQuestion(text) {
@@ -30,7 +31,7 @@ export function scanTranscript(transcript) {
     for (const part of starts) {
       const candidate = normalizeQuestion(part.trim().replace(leadIn, "").replace(request, "").replace(indirect, ""));
       if (candidate.length > 280 || statement.test(candidate) || !beginsQuestion.test(candidate)) continue;
-      if (candidate.split(" ").length < 3 || incomplete.test(candidate)) {
+      if (candidate.split(" ").length < 3 || (incomplete.test(candidate) && !locationQuestion.test(candidate))) {
         fragment = candidate;
       } else {
         return { question: `${candidate}?` };

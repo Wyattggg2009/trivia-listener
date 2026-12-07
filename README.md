@@ -1,6 +1,6 @@
 # Trivia Listener
 
-Trivia Listener detects spoken English trivia questions, ends the current audio clip, reads the answer aloud, and starts a new clip.
+Trivia Listener detects spoken English trivia questions, ends the current audio clip, reads a short answer aloud, and starts a new clip.
 
 ## Run it on your computer
 
@@ -22,7 +22,12 @@ Keep the page open and the device awake while listening. For a microphone-free t
 - Ask anyone you’re recording for consent before starting the mic.
 - Clips remain in the tab until you clear them or close the page. Downloaded copies are saved by your browser.
 - By default, your browser may process microphone audio through its speech service. **Recognize speech on this device** uses Chrome’s English language pack where supported.
-- Online lookup sends detected questions or search terms to Wikipedia or Wikidata. Turn it off for a small set of built-in answers. No API key is needed.
+- The app can answer offline questions about country and U.S. state capitals, all 118 chemical elements, and selected science, sports, history, and culture facts. The capital data comes from Wikidata and the periodic table comes from PubChem.
+- Online lookup sends detected questions or search terms to Wikipedia or Wikidata. It tries both sources when it recognizes a question that maps to a Wikidata fact. No API key is needed.
 - Question detection uses the browser’s final transcript. Give the question a brief pause and repeat it if it was missed. For general knowledge, the app may read a relevant excerpt and link to the article.
 - Recording continues while the app retries temporary speech-service interruptions. If permission is denied or the selected microphone disconnects, reconnect or choose an input and start again.
-- Audio follows your device’s selected output. The browser needs an installed or available text-to-speech voice.
+- The bundled English voice generates audio in your browser without a system voice. The app falls back to your device’s text-to-speech voice if the bundled voice can’t play. Use **Test earbud audio** to confirm that sound reaches your earbuds.
+
+## Verify answer lookup
+
+Run `node --test` from the project folder with a current version of Node.js.

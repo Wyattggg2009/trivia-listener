@@ -1,3 +1,5 @@
+import { countryCapitals, periodicTable, stateCapitals } from "./facts-data.js";
+
 const builtIn = [
   [/^(?:what|which planet) is (?:the )?(?:largest|biggest) planet(?: in (?:our|the) solar system)?$/, "Jupiter.", "Jupiter"],
   [/^(?:what|which planet) is (?:called |known as )?(?:the )?red planet$/, "Mars.", "Mars"],
@@ -7,14 +9,40 @@ const builtIn = [
   [/^(?:what|which) is (?:the )?(?:world s )?(?:highest|tallest) mountain(?: on earth| in the world)?$/, "Mount Everest, measured above sea level.", "Mount_Everest"],
   [/^who (?:was the first (?:person|man) to (?:walk|step) on|first walked on) the moon$/, "Neil Armstrong.", "Neil_Armstrong"],
   [/^who invented (?:the )?telephone$/, "Alexander Graham Bell received the first patent for a practical telephone.", "Alexander_Graham_Bell"],
-  [/^what is (?:the )?capital(?: city)? of (?:the )?(france|japan|italy|canada|australia|germany|spain|united kingdom|mongolia)$/, {
-    france: "Paris", japan: "Tokyo", italy: "Rome", canada: "Ottawa", australia: "Canberra",
-    germany: "Berlin", spain: "Madrid", "united kingdom": "London", mongolia: "Ulaanbaatar",
-  }],
-  [/^who wrote (pride and prejudice|hamlet|romeo and juliet|frankenstein|the hobbit)$/, {
-    "pride and prejudice": "Jane Austen", hamlet: "William Shakespeare", "romeo and juliet": "William Shakespeare",
-    frankenstein: "Mary Shelley", "the hobbit": "J. R. R. Tolkien",
-  }],
+  [/^who (?:wrote|authored) pride and prejudice$/, "Jane Austen.", "Pride_and_Prejudice"],
+  [/^who (?:wrote|authored) hamlet$/, "William Shakespeare.", "Hamlet"],
+  [/^who (?:wrote|authored) romeo and juliet$/, "William Shakespeare.", "Romeo_and_Juliet"],
+  [/^who (?:wrote|authored) frankenstein$/, "Mary Shelley.", "Frankenstein"],
+  [/^who (?:wrote|authored) the hobbit$/, "J. R. R. Tolkien.", "The_Hobbit"],
+  [/^who (?:wrote|authored) the little prince$/, "Antoine de Saint-Exupéry.", "The_Little_Prince"],
+  [/^who (?:wrote|authored) (?:nineteen eighty four|1984)$/, "George Orwell.", "Nineteen_Eighty-Four"],
+  [/^who painted (?:the )?mona lisa$/, "Leonardo da Vinci.", "Mona_Lisa"],
+  [/^who painted (?:the )?starry night$/, "Vincent van Gogh.", "The_Starry_Night"],
+  [/^who discovered penicillin$/, "Alexander Fleming.", "Penicillin"],
+  [/^who (?:was|is) the first (?:u s |us |american )?president(?: of (?:the )?(?:united states|usa|u s|america))?$/, "George Washington was the first U.S. president.", "George_Washington"],
+  [/^(?:when|what year|in what year) did (?:world war ii|world war two|world war 2|wwii|ww2) end$/, "In 1945.", "World_War_II"],
+  [/^(?:when|what year|in what year) did (?:apollo 11|apollo eleven) land on the moon$/, "July 20, 1969.", "Apollo_11"],
+  [/^what (?:is|s) (?:the )?(?:closest|nearest) planet to (?:the )?sun$/, "Mercury.", "Mercury_(planet)"],
+  [/^what (?:is|s) (?:the )?(?:hottest|warmest) planet(?: in (?:our|the) solar system)?$/, "Venus.", "Venus"],
+  [/^(?:what|which) (?:is )?(?:the )?(?:fastest|quickest) land animal(?: in the world)?$/, "The cheetah.", "Cheetah"],
+  [/^(?:what|which) (?:is )?(?:the )?(?:largest|biggest) (?:living )?animal(?: in the world| on earth)?$/, "The blue whale.", "Blue_whale"],
+  [/^how many (?:bones (?:are there )?in (?:an |the )?(?:adult )?human body|bones does an adult human have)$/, "An adult typically has 206 bones.", "List_of_bones_of_the_human_skeleton"],
+  [/^how many (?:chambers (?:are there )?in (?:a |the )?human heart|chambers does (?:a |the )?human heart have)$/, "Four.", "Heart"],
+  [/^what (?:is|s) (?:the )?(?:smallest|least) prime number$/, "Two.", "Prime_number"],
+  [/^how many (?:players (?:are there )?on (?:a |one )?(?:standard )?(?:soccer|football) team(?: on the field)?|players does (?:a |one )?(?:soccer|football) team have on the field)$/, "Eleven per team in standard association football.", "Association_football"],
+  [/^how many (?:rings (?:are there )?in (?:the )?olympic (?:symbol|logo)|olympic rings are there)$/, "Five.", "Olympic_symbols"],
+  [/^(?:who|which (?:country|team)|what (?:country|team)) won (?:the )?(?:2022|twenty twenty two) (?:fifa )?(?:men s )?world cup$/, "Argentina.", "2022_FIFA_World_Cup"],
+  [/^(?:who|which (?:country|team)|what (?:country|team)) won (?:the )?(?:2018|twenty eighteen) (?:fifa )?(?:men s )?world cup$/, "France.", "2018_FIFA_World_Cup"],
+  [/^who invented basketball$/, "James Naismith.", "James_Naismith"],
+  [/^why (?:are|do) flamingos (?:turn |look )?pink$/, "Carotenoid pigments in the flamingos’ food color their feathers pink.", "Flamingo"],
+  [/^why is (?:the )?sky blue$/, "Air molecules scatter blue sunlight more strongly than red sunlight.", "Rayleigh_scattering"],
+  [/^why (?:does|is) (?:the )?moon (?:shine|bright|glow)$/, "The Moon reflects sunlight.", "Moonlight"],
+  [/^why does (?:the )?moon have phases$/, "As the Moon orbits Earth, we see different amounts of its sunlit half.", "Lunar_phase"],
+  [/^why (?:do leaves change color|do leaves change color in (?:the )?(?:fall|autumn))$/, "In autumn, chlorophyll breaks down and other pigments become visible.", "Autumn_leaf_color"],
+  [/^why (?:is|are) (?:the )?(?:oceans?|sea) salty$/, "Rivers carry dissolved minerals to the ocean, where salts remain as water evaporates.", "Seawater"],
+  [/^how many sides (?:does (?:a|an) triangle have|are in (?:a|an) triangle)$/, "Three.", "Triangle"],
+  [/^how many sides (?:does (?:a|an) hexagon have|are in (?:a|an) hexagon)$/, "Six.", "Hexagon"],
+  [/^how many sides (?:does (?:a|an) octagon have|are in (?:a|an) octagon)$/, "Eight.", "Octagon"],
 ];
 
 const relations = [
@@ -24,19 +52,28 @@ const relations = [
   [/^who composed (.+)$/i, ["P86"]],
   [/^who (?:painted|sculpted|created) (.+)$/i, ["P170"]],
   [/^who (?:invented|discovered) (.+)$/i, ["P61", "P170"]],
+  [/^(?:who|which (?:country|team)|what (?:country|team)) won (.+)$/i, ["P1346"]],
+  [/^who (?:founded|started|established) (.+)$/i, ["P112"]],
   [/^where (?:was|were) (.+) born$/i, ["P19"]],
-  [/^when (?:was|were) (.+) born$/i, ["P569"]],
-  [/^when did (.+) die$/i, ["P570"]],
-  [/^when (?:was|were) (.+) (?:published|released)$/i, ["P577"]],
+  [/^(?:when|(?:in )?what year) (?:was|were) (.+) born$/i, ["P569"]],
+  [/^(?:when|(?:in )?what year) did (.+) die$/i, ["P570"]],
+  [/^(?:when|(?:in )?what year) (?:was|were) (.+) (?:first )?(?:published|released)$/i, ["P577"]],
+  [/^(?:when|(?:in )?what year) (?:was|were) (.+) (?:founded|established|formed)$/i, ["P571"]],
   [/^what (?:is|are) (?:the )?currency of (.+)$/i, ["P38"]],
+  [/^what currency does (.+) use$/i, ["P38"]],
   [/^what (?:is|are) (?:the )?official languages? of (.+)$/i, ["P37"]],
+  [/^what (?:country|nation) (?:is|was) (.+) in$/i, ["P17"]],
+  [/^what (?:is|was) the (?:music |film |literary )?genre of (.+)$/i, ["P136"]],
+  [/^where (?:is|are) (.+) headquartered$/i, ["P159"]],
   [/^what is (?:the )?(?:chemical )?symbol (?:for|of) (.+)$/i, ["P246"]],
   [/^what is (?:the )?atomic number of (.+)$/i, ["P1086"]],
 ];
 
-const commonWords = new Set("i in on is the of and or a an for to by with as does do did how who when where why what which was were has have had you your it their many are name known".split(" "));
+const commonWords = new Set("i in on is the of and or a an for to by with as does do did how who when where why what which was were has have had you your it their many are name known year please tell me".split(" "));
 const wikidata = "https://www.wikidata.org/w/api.php";
 const wikipedia = "https://en.wikipedia.org/w/api.php";
+const rememberedAnswers = new Map();
+const missing = Symbol("No verified answer");
 
 function plain(value) {
   return value.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase()
@@ -47,13 +84,99 @@ function wikipediaPage(title) {
   return `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(" ", "_"))}`;
 }
 
+const countries = new Map(countryCapitals.map(([name, capital, id]) => [plain(name).replace(/^the /, ""), { capital, id }]));
+const states = new Map(Object.entries(stateCapitals).map(([name, capital]) => [plain(name), capital]));
+const countryAliases = new Map(Object.entries({
+  america: "united states", "united states of america": "united states", usa: "united states",
+  "u s": "united states", us: "united states", "u s a": "united states", uk: "united kingdom",
+  "u k": "united kingdom", "great britain": "united kingdom", britain: "united kingdom",
+  china: "people s republic of china", czechia: "czech republic", denmark: "kingdom of denmark",
+  netherlands: "kingdom of the netherlands", "cabo verde": "cape verde", "cote d ivoire": "ivory coast",
+  "east timor": "timor leste", burma: "myanmar", turkiye: "turkey", swaziland: "eswatini",
+  "saint kitts": "saint kitts and nevis", "dr congo": "democratic republic of the congo",
+  "d r congo": "democratic republic of the congo", uae: "united arab emirates", "u a e": "united arab emirates",
+}));
+const elementByName = new Map();
+const elementBySymbol = new Map();
+periodicTable.forEach(([name, symbol], index) => {
+  const element = { name, symbol, number: index + 1 };
+  elementByName.set(plain(name), element);
+  elementBySymbol.set(plain(symbol), element);
+});
+elementByName.set("aluminium", elementByName.get("aluminum"));
+elementByName.set("caesium", elementByName.get("cesium"));
+elementByName.set("sulphur", elementByName.get("sulfur"));
+
+function capitalAnswer(question) {
+  const match = question.match(/^(?:(?:what|where|which city) (?:is|are|s)|name) (?:the )?capital(?: city| cities)? (?:of|in) (.+)$/)
+    ?? question.match(/^what (?:is|s) (?:the )?(.+?) s capital(?: city)?$/);
+  if (!match) return null;
+  const region = match[1].replace(/^the /, "");
+  const name = region.replace(/^(?:(?:u s |us )?state of |country of )/, "").replace(/ (?:the )?(?:state|country)$/, "");
+  const country = countries.get(countryAliases.get(name) ?? name);
+  const state = states.get(name);
+  const stateOnly = /^(?:u s |us )?state of | (?:the )?state$/.test(region);
+  const countryOnly = /^country of | (?:the )?country$/.test(region);
+  if (state && country && !stateOnly && !countryOnly) {
+    return {
+      text: `${country.capital} is the capital of Georgia the country. ${state} is the capital of the U.S. state.`,
+      label: "Wikidata", url: `https://www.wikidata.org/wiki/${country.id}#P36`,
+    };
+  }
+  if (state && !countryOnly) return {
+    text: `${state}.`, label: "Wikipedia", url: wikipediaPage("List_of_capitals_in_the_United_States"),
+  };
+  if (country && !stateOnly) return {
+    text: /[.!?]$/.test(country.capital) ? country.capital : `${country.capital}.`,
+    label: "Wikidata", url: `https://www.wikidata.org/wiki/${country.id}#P36`,
+  };
+  return null;
+}
+
+const ones = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const tens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+
+function atomicNumber(value) {
+  if (/^\d+$/.test(value)) return Number(value);
+  if (ones.includes(value)) return ones.indexOf(value);
+  const [ten, one, ...rest] = value.split(" ");
+  if (rest.length) {
+    const hundreds = value.match(/^(?:one|a) hundred(?: and)? (.+)$/);
+    const remainder = hundreds ? atomicNumber(hundreds[1]) : NaN;
+    return remainder < 19 ? 100 + remainder : NaN;
+  }
+  if (value === "one hundred" || value === "a hundred") return 100;
+  if (tens.indexOf(ten) > 1 && (!one || ones.slice(1, 10).includes(one))) {
+    return tens.indexOf(ten) * 10 + (one ? ones.indexOf(one) : 0);
+  }
+  return NaN;
+}
+
+function chemistryAnswer(question) {
+  const forward = question.match(/^(?:what (?:is|s)|give me) (?:the )?(atomic number|(?:chemical )?symbol) (?:for|of) (.+)$/);
+  const reverse = question.match(/^(?:what|which) (?:chemical )?element (?:is|has) (?:the )?(atomic number|(?:chemical )?symbol) (.+)$/);
+  const match = forward ?? reverse;
+  if (!match) return null;
+  const [, property, subject] = match;
+  const number = property === "atomic number";
+  const row = reverse && number ? periodicTable[atomicNumber(subject) - 1] : null;
+  const element = forward ? elementByName.get(subject) : number
+    ? row && elementByName.get(plain(row[0])) : elementBySymbol.get(subject.replaceAll(" ", ""));
+  if (!element) return null;
+  const spelling = forward && !number ? [...element.symbol.toUpperCase()].join(", ") : undefined;
+  return {
+    text: `${reverse ? element.name : number ? element.number : element.symbol}.`,
+    spoken: spelling,
+    label: "PubChem",
+    url: `https://pubchem.ncbi.nlm.nih.gov/element/${element.name}`,
+  };
+}
+
 function offlineAnswer(question) {
+  const direct = capitalAnswer(question) ?? chemistryAnswer(question);
+  if (direct) return direct;
   for (const [pattern, answer, title] of builtIn) {
-    const match = plain(question).match(pattern);
-    if (!match) continue;
-    if (typeof answer === "string") return { text: answer, label: "Wikipedia", url: wikipediaPage(title) };
-    const topic = match[1];
-    return { text: `${answer[topic]}.`, label: "Wikipedia", url: wikipediaPage(topic[0].toUpperCase() + topic.slice(1)) };
+    if (pattern.test(question)) return { text: answer, label: "Wikipedia", url: wikipediaPage(title) };
   }
   return null;
 }
@@ -94,7 +217,7 @@ function findRelation(question) {
   const subject = question.replace(/[?!.]+$/, "").trim();
   for (const [pattern, properties] of relations) {
     const match = subject.match(pattern);
-    if (match) return { entityName: match[1], properties };
+    if (match) return { entityName: match[1], properties, yearOnly: /\bwhat year\b/i.test(subject) };
   }
   return null;
 }
@@ -106,14 +229,30 @@ function currentValues(entity, property) {
   return (preferred.length ? preferred : current).map((item) => item.mainsnak.datavalue.value);
 }
 
-async function structuredAnswer({ entityName, properties }, signal) {
+function describedCreator(candidates, property) {
+  const pattern = property === "P50"
+    ? /^(?:\d{4} )?(?:[a-z-]+ ){0,4}(?:novel|novella|book|play|poem|short story|essay) (?:written )?by (.+?)(?: \(\d{4}\))?$/i
+    : property === "P57" ? /^(?:\d{4} )?(?:[a-z-]+ ){0,6}film directed by (.+)$/i : null;
+  if (!pattern) return null;
+  const credits = candidates.flatMap(({ id, description }) => {
+    const name = description?.match(pattern)?.[1];
+    return name && name.length < 100 ? [{ id, name }] : [];
+  });
+  if (credits.length !== 1) return null;
+  const [{ id, name }] = credits;
+  return { text: `${name}.`, label: "Wikidata", url: `https://www.wikidata.org/wiki/${id}#${property}` };
+}
+
+async function structuredAnswer({ entityName, properties, yearOnly }, signal) {
   const search = await query(wikidata, {
     action: "wbsearchentities", language: "en", uselang: "en", limit: 5, search: entityName,
   }, signal);
   const key = plain(entityName).replace(/^the /, "");
-  const candidates = search.search.filter((item) => [item.label, item.match?.text]
+  const candidates = (search.search ?? []).filter((item) => [item.label, item.match?.text]
     .some((name) => name && plain(name).replace(/^the /, "") === key));
   if (!candidates.length) return null;
+  const credit = describedCreator(candidates, properties[0]);
+  if (credit) return credit;
   const data = await query(wikidata, {
     action: "wbgetentities", ids: candidates.map((item) => item.id).join("|"), props: "claims",
   }, signal);
@@ -130,7 +269,10 @@ async function structuredAnswer({ entityName, properties }, signal) {
   const labels = ids.length ? (await query(wikidata, {
     action: "wbgetentities", ids: ids.join("|"), props: "labels", languages: "en",
   }, signal)).entities : {};
-  const names = [...new Set(values.map((value) => claimText(value, labels)).filter(Boolean))];
+  const names = [...new Set(values.map((value) => {
+    if (yearOnly && value.time && value.precision >= 9) return formatDate({ ...value, precision: 9 });
+    return claimText(value, labels);
+  }).filter(Boolean))];
   if (!names.length) return null;
   return {
     text: `${new Intl.ListFormat("en-US").format(names)}.`,
@@ -148,6 +290,7 @@ async function encyclopediaAnswer(question, entityName, signal) {
   }, signal);
   const words = [...new Set(plain(question).split(" ").filter((word) => word && !commonWords.has(word)))];
   const subject = entityName ? plain(entityName).replace(/^the /, "") : "";
+  const explanation = /^why\b/i.test(question);
   if (!words.length) return null;
   const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   let best;
@@ -158,30 +301,68 @@ async function encyclopediaAnswer(question, entityName, signal) {
     for (const [index, sentence] of segments.entries()) {
       const text = sentence.replace(/\([\s;,/:–-]*\)/g, "").replace(/\s{2,}/g, " ");
       if (text.length < 16 || text.length > 300 || !/[.!?]["')]*$/.test(text)) continue;
+      if (explanation && !/\b(?:because|due to|comes? from|caused by|results? from|result of|produced by)\b/i.test(text)) continue;
       const normalized = plain(`${page.title} ${text}`);
       if (subject && !` ${normalized} `.includes(` ${subject} `)) continue;
       const searchable = new Set(normalized.split(" "));
-      const matches = words.filter((word) => searchable.has(word) || searchable.has(`${word}s`)).length;
+      const matches = words.filter((word) => searchable.has(word) || searchable.has(`${word}s`)
+        || (word.length >= 5 && word.endsWith("s") && searchable.has(word.slice(0, -1)))).length;
       if (matches < Math.ceil(words.length * 0.6)) continue;
-      const score = matches / words.length - (page.index - 1) * 0.06 - index * 0.025;
-      if (!best || score > best.score) best = { text, score, label: "Wikipedia", url: page.fullurl, excerpt: true };
+      const score = matches / words.length - ((page.index ?? 1) - 1) * 0.06 - index * 0.025 - text.length / 6000;
+      if (!best || score > best.score) {
+        const spoken = text.replace(/\(\s*(?:pronounced\b|[^()]*?\[[^()]*?\])[^()]*\)/gi, "").replace(/\s{2,}/g, " ");
+        best = { text, spoken, score, label: "Wikipedia", url: page.fullurl, excerpt: true };
+      }
     }
   }
   return best ?? null;
 }
 
-export async function answerQuestion(question, { online, signal }) {
-  const offline = offlineAnswer(question);
-  if (offline || !online) return offline;
-
+async function onlineAnswer(question, signal) {
   const relation = findRelation(question);
-  if (relation) {
-    try {
-      const structured = await structuredAnswer(relation, signal);
-      if (structured) return structured;
-    } catch (error) {
-      if (signal.aborted) throw error;
+  if (!relation) return encyclopediaAnswer(question, null, signal);
+
+  const requests = new AbortController();
+  const requestSignal = AbortSignal.any([signal, requests.signal]);
+  let directFinished = false;
+  const direct = structuredAnswer(relation, requestSignal).finally(() => { directFinished = true; });
+  const directAnswer = direct.then((result) => {
+    if (!result) throw missing;
+    return result;
+  });
+  const articleAnswer = encyclopediaAnswer(question, relation.entityName, requestSignal).then(async (result) => {
+    if (!result) throw missing;
+    // Give a direct match a short lead without waiting for a slow or stalled source.
+    if (!directFinished) {
+      let timer;
+      const grace = new Promise((resolve) => { timer = setTimeout(resolve, 280); });
+      try { await Promise.race([direct.catch(() => null), grace]); } finally { clearTimeout(timer); }
     }
+    return result;
+  });
+
+  try {
+    const result = await Promise.any([directAnswer, articleAnswer]);
+    signal.throwIfAborted();
+    return result;
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error.errors?.includes(missing)) return null;
+    throw error;
+  } finally {
+    requests.abort();
   }
-  return encyclopediaAnswer(question, relation?.entityName, signal);
+}
+
+export async function answerQuestion(question, { online, signal }) {
+  const key = plain(question);
+  const offline = offlineAnswer(key);
+  if (offline || !online) return offline;
+  if (rememberedAnswers.has(key)) return rememberedAnswers.get(key);
+  const answer = await onlineAnswer(question, signal);
+  if (answer) {
+    if (rememberedAnswers.size >= 96) rememberedAnswers.delete(rememberedAnswers.keys().next().value);
+    rememberedAnswers.set(key, answer);
+  }
+  return answer;
 }

@@ -1,5 +1,6 @@
 import { answerQuestion } from "./facts.js";
 import { scanTranscript, normalizeQuestion } from "./speech.js";
+import { audioAvailable, playVoice, prepareVoice, unlockAudio } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -18,7 +19,6 @@ const chromeVersion = Number(/\bChrome\/(\d+)/.exec(navigator.userAgent)?.[1] ??
 // Chrome's audio-track overload shipped on desktop before processLocally.
 const trackInputAvailable = Boolean(Recognition && mediaDevices?.enumerateDevices
   && ("processLocally" in Recognition.prototype || (chromeVersion >= 135 && !/Android/.test(navigator.userAgent))));
-const audioAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
 const defaultDetail = trackInputAvailable
   ? "Connect your earbuds and select them as your audio output."
   : "This browser uses its default microphone. Use current desktop Chrome to choose a different one.";
@@ -148,6 +148,7 @@ function addClip(segment) {
 
 function stopRecognition(segment) {
   clearTimeout(segment.retry);
+  segment.retry = null;
   clearTimeout(segment.startup);
   const recognizer = segment.recognition;
   segment.recognition = null;
@@ -173,12 +174,12 @@ function stopListening(detail = "Listening stopped. Your clips are below.") {
   if (!session) return;
   state.session = null;
   closeSegment(session);
+  session.input?.disconnect();
   session.stream?.getTracks().forEach((track) => track.stop());
-  if (session.context && session.context.state !== "closed") session.context.close().catch(() => {});
   const lookup = state.lookup;
   state.lookup = null;
   lookup?.abort();
-  state.speech?.cancel();
+  state.speech?.abort();
   if (state.phase === "thinking" && !state.latest) {
     showAnswer(ui.question.textContent, { text: "Question cancelled." });
   }
@@ -186,29 +187,16 @@ function stopListening(detail = "Listening stopped. Your clips are below.") {
   ui.start.focus();
 }
 
-function speak(text) {
-  if (!audioAvailable) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = locale;
-    const voices = speechSynthesis.getVoices();
-    const localVoice = voices.find((voice) => voice.localService && voice.lang.replace("_", "-") === locale)
-      ?? voices.find((voice) => voice.localService && voice.lang.toLowerCase().startsWith("en"));
-    if (localVoice) utterance.voice = localVoice;
-    const operation = { cancel: () => finish(false, true) };
-    const timeout = setTimeout(operation.cancel, Math.min(33000, Math.max(10500, text.length * 93)));
-    function finish(success, cancelPlayback = false) {
-      if (state.speech !== operation) return;
-      state.speech = null;
-      clearTimeout(timeout);
-      if (cancelPlayback) speechSynthesis.cancel();
-      resolve(success);
-    }
-    utterance.onend = () => finish(true);
-    utterance.onerror = () => finish(false);
-    state.speech = operation;
-    try { speechSynthesis.speak(utterance); } catch { finish(false); }
-  });
+async function speak(text) {
+  const playback = new AbortController();
+  state.speech = playback;
+  try {
+    return await playVoice(text, playback.signal);
+  } catch {
+    return false;
+  } finally {
+    if (state.speech === playback) state.speech = null;
+  }
 }
 
 function showAnswer(question, result) {
@@ -231,25 +219,25 @@ async function respond(question, session = null) {
   if (session) closeSegment(session, question);
   const controller = new AbortController();
   state.lookup = controller;
-  const timeout = setTimeout(() => controller.abort(), 9000);
+  const timeout = setTimeout(() => controller.abort(), 4200);
   phase("thinking", "Finding answer", session ? "The mic is paused while the answer loads." : "Looking up your typed question.");
   showAnswer(question);
   const online = ui.online.checked;
   let result;
   try {
     result = await answerQuestion(normalizeQuestion(question), { online, signal: controller.signal });
-    result ??= { text: online ? "I couldn’t find a reliable answer." : "I couldn’t find that in the offline answers." };
+    result ??= { text: online ? "I couldn’t verify that answer." : "That’s outside the offline answers." };
   } catch {
     result = { text: controller.signal.aborted ? "The lookup timed out." : "The online lookup is unavailable." };
   } finally {
     clearTimeout(timeout);
   }
   if (state.lookup !== controller) return;
-  result.spoken ??= result.excerpt ? `I found this on Wikipedia. ${result.text}` : result.text;
+  result.spoken ??= result.text;
   showAnswer(question, result);
   phase("speaking", "Reading answer", session ? "The mic stays paused while the answer plays." : "Playing through your device’s selected audio output.");
   const played = await speak(result.spoken);
-  if (session) await new Promise((resolve) => setTimeout(resolve, 200));
+  if (session && played) await new Promise((resolve) => setTimeout(resolve, 70));
   if (state.lookup !== controller) return;
   state.lookup = null;
   if (session) {
@@ -285,6 +273,8 @@ function watchWave(session, segment) {
 }
 
 function recognize(session, segment) {
+  clearTimeout(segment.retry);
+  segment.retry = null;
   const recognizer = new Recognition();
   const current = () => session.segment === segment && segment.recognition === recognizer;
   segment.recognition = recognizer;
@@ -301,9 +291,11 @@ function recognize(session, segment) {
     stopRecognition(segment);
     if (interrupted || segment.retryCount > 1) {
       ui.status.textContent = "Reconnecting";
-      ui.detail.textContent = "Still recording. Retrying question detection…";
+      ui.detail.textContent = segment.retryCount >= 4 && !session.local
+        ? "Still recording and retrying. If it keeps dropping, try on-device recognition in Chrome."
+        : "Still recording. Retrying question detection…";
     }
-    const delay = segment.retryCount ? Math.min(15000, 250 * 2 ** segment.retryCount) : 150;
+    const delay = segment.retryCount ? Math.min(4800, 150 * 2 ** (segment.retryCount - 1)) : 65;
     segment.retry = setTimeout(() => {
       if (session.segment === segment) recognize(session, segment);
     }, delay);
@@ -356,7 +348,7 @@ function recognize(session, segment) {
     stopListening(messages[event.error] ?? "Speech recognition stopped. Start listening to try again.");
   };
   recognizer.onend = () => reconnect();
-  segment.startup = setTimeout(() => reconnect(true), 12000);
+  segment.startup = setTimeout(() => reconnect(true), 5500);
   try {
     if (session.useTrack) recognizer.start(session.track);
     else recognizer.start();
@@ -422,17 +414,10 @@ async function startListening() {
     return;
   }
   const deviceId = trackInputAvailable ? ui.microphone.value : "";
-  const session = { local: ui.local.checked, deviceId, useTrack: trackInputAvailable };
+  const session = { local: ui.local.checked, deviceId, useTrack: trackInputAvailable, context: unlockAudio() };
   state.session = session;
   phase("starting", "Starting", "Allow microphone access when your browser asks.");
   ui.stop.focus();
-  const AudioContext = window.AudioContext ?? window.webkitAudioContext;
-  if (AudioContext) {
-    try {
-      session.context = new AudioContext();
-      session.context.resume().catch(() => {});
-    } catch { /* The microphone can work without a waveform. */ }
-  }
   try {
     if (session.local) await prepareLocalVoice(session);
     if (state.session !== session) return;
@@ -454,7 +439,8 @@ async function startListening() {
       try {
         session.analyser = session.context.createAnalyser();
         session.analyser.fftSize = 256;
-        session.context.createMediaStreamSource(stream).connect(session.analyser);
+        session.input = session.context.createMediaStreamSource(stream);
+        session.input.connect(session.analyser);
       } catch {
         session.analyser = null;
       }
@@ -476,6 +462,10 @@ async function startListening() {
 
 ui.start.addEventListener("click", startListening);
 ui.stop.addEventListener("click", () => stopListening());
+window.addEventListener("online", () => {
+  const session = state.session;
+  if (session?.segment?.retry) recognize(session, session.segment);
+});
 ui.micInput.hidden = !trackInputAvailable;
 if (trackInputAvailable) {
   ui.findMics.addEventListener("click", findMicrophones);
@@ -484,18 +474,23 @@ if (trackInputAvailable) {
   updateDevices();
 }
 ui.test.addEventListener("click", async () => {
+  unlockAudio();
   phase("speaking", "Testing audio", "Listen for the test message in your earbuds.");
-  const played = await speak("Trivia Listener audio test. You’re ready to listen.");
+  const played = await speak("Trivia Listener audio test.");
   idle(played ? "Test complete. Start listening when you’re ready." : "The test didn’t play. Check your device’s voice and audio settings.");
   ui.test.focus();
 });
 ui.form.addEventListener("submit", (event) => {
   event.preventDefault();
   const typed = ui.typed.value.trim();
-  if (state.phase === "idle" && typed) void respond(typed);
+  if (state.phase === "idle" && typed) {
+    unlockAudio();
+    void respond(typed);
+  }
 });
 ui.replay.addEventListener("click", async () => {
   if (!state.latest || state.phase !== "idle") return;
+  unlockAudio();
   phase("speaking", "Reading answer", "Playing through your device’s selected audio output.");
   const played = await speak(state.latest);
   idle(played ? defaultDetail : "Audio playback failed. Check your device’s voice and audio settings.");
@@ -513,3 +508,4 @@ ui.clear.addEventListener("click", () => {
 });
 
 idle();
+prepareVoice();
