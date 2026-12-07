@@ -1,3 +1,4 @@
+import { narrateAnswer } from "./narrator.js";
 import { createBrowserSnapshot } from "./browser-snapshot.js";
 import { localAIAvailability, answerWithLocalAI } from "./local-ai.js";
 import { answerQuestion } from "./facts.js";
@@ -14,7 +15,7 @@ const ui = {
   question: $("question"), answer: $("answer"), source: $("source"),
   form: $("ask-form"), ask: $("ask"), typed: $("typed-question"),
   clips: $("clips"), noClips: $("no-clips"), clear: $("clear"),
-  local: $("local-voice"), online: $("online"), ai: $("ai-fallback"), aiStatus: $("ai-status"),
+  local: $("local-voice"), online: $("online"), ai: $("ai-fallback"), aiStatus: $("ai-status"), narrator: $("narrator-mode"),
   loadSnapshot: $("load-snapshot"), closeSnapshot: $("close-snapshot"),
   knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"), knowledgeStatus: $("knowledge-status"),
 };
@@ -43,6 +44,7 @@ const locale = "en-US";
 const state = { phase: "idle", session: null, lookup: null, speech: null, latest: null };
 const savedClips = new Map();
 let clipNumber = 0;
+let narrationCount = 0;
 let deviceRefresh = 0;
 
 const shape = [6, 17, 9, 25, 40, 22, 47, 30, 62, 80, 43, 26, 60, 88, 53, 95, 68, 31, 56, 76, 43, 59, 82, 54, 27, 48, 64, 31, 18, 39, 27, 13, 22, 8, 15, 6];
@@ -284,7 +286,7 @@ async function respond(question, session = null) {
   }
   showAnswer(question, result);
   phase("speaking", "Reading answer", session ? "The mic stays paused while the answer plays." : "Playing through your device’s selected audio output.");
-  const played = await speak(result.spoken);
+  const played = await speak(ui.narrator.checked ? narrateAnswer(result, narrationCount++) : result.spoken);
   if (session && played) await new Promise((resolve) => setTimeout(resolve, 70));
   if (state.lookup !== controller) return;
   state.lookup = null;
