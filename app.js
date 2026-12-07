@@ -1,3 +1,4 @@
+import { localAIAvailability, answerWithLocalAI } from "./local-ai.js";
 import { answerQuestion } from "./facts.js";
 import { openKnowledgeDatabase } from "./knowledge-client.js";
 import { scanTranscript, normalizeQuestion } from "./speech.js";
@@ -12,7 +13,7 @@ const ui = {
   question: $("question"), answer: $("answer"), source: $("source"),
   form: $("ask-form"), ask: $("ask"), typed: $("typed-question"),
   clips: $("clips"), noClips: $("no-clips"), clear: $("clear"),
-  local: $("local-voice"), online: $("online"),
+  local: $("local-voice"), online: $("online"), ai: $("ai-fallback"), aiStatus: $("ai-status"),
   knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"), knowledgeStatus: $("knowledge-status"),
 };
 const database = openKnowledgeDatabase();
@@ -241,19 +242,28 @@ async function respond(question, session = null) {
   if (session) closeSegment(session, question);
   const controller = new AbortController();
   state.lookup = controller;
-  const timeout = setTimeout(() => controller.abort(), 9000);
+  const searchTimeout = new AbortController();
+  const timeout = setTimeout(() => searchTimeout.abort(), 9000);
+  const searchSignal = AbortSignal.any([controller.signal, searchTimeout.signal]);
   phase("thinking", "Finding answer", session ? "The mic is paused while the answer loads." : "Looking up your typed question.");
   showAnswer(question);
   const online = ui.online.checked;
   let result;
+  let failed = false;
   try {
-    result = await answerQuestion(normalizeQuestion(question), { online, signal: controller.signal, database });
-    result ??= { text: online ? "No reliable match. Try repeating the question with the subject or another clue." : "No match in the available offline facts. Enable online lookup for more coverage.", spoken: online ? "No reliable match. Please rephrase." : "No offline match." };
+    result = await answerQuestion(normalizeQuestion(question), { online, signal: searchSignal, database });
   } catch {
-    result = { text: controller.signal.aborted ? "The lookup timed out." : "The online lookup is unavailable." };
+    failed = true;
   } finally {
     clearTimeout(timeout);
   }
+  if (state.lookup !== controller) return;
+  if (!result && ui.ai.checked && !controller.signal.aborted) {
+    ui.detail.textContent = "Trying the on-device AI model. Its answer may be wrong.";
+    const aiSignal = AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]);
+    result = await answerWithLocalAI(question, { signal: aiSignal });
+  }
+  result ??= { text: failed ? (searchTimeout.signal.aborted ? "Search timed out. Try repeating the question." : "Search unavailable. Check your connection or try rephrasing.") : online ? "No reliable match. Try repeating the question with the subject or another clue." : "No match in the available offline facts. Enable online lookup for more coverage.", spoken: "No reliable match. Please rephrase." };
   if (state.lookup !== controller) return;
   result.spoken ??= result.text;
   if (result.excerpt) {
@@ -538,6 +548,14 @@ ui.clear.addEventListener("click", () => {
 
 idle();
 prepareVoice();
+localAIAvailability().then((availability) => {
+  ui.ai.disabled = availability !== "available";
+  ui.aiStatus.textContent = availability === "available"
+    ? "Optional local AI is ready. It uses question text only and may give incorrect answers. It does not verify sources."
+    : availability === "downloadable" || availability === "downloading"
+      ? "This browser model is not installed or ready. No automatic download is started. Normal fact lookup still works."
+      : "On-device AI is not supported on this browser or device. Normal fact lookup still works.";
+});
 database.info.then((info) => {
   if (!info) {
     ui.knowledgeStatus.textContent = "Browser-only mode: built-in facts are available. Enable online lookup for more questions. The full SQLite database requires the Python server.";
