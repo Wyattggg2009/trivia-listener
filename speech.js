@@ -1,0 +1,28 @@
+const leadIn = /^(?:(?:hey(?: trivia(?: listener)?)?|okay|ok|so|well|and|but|now|um|uh|alright)[,\s]+)+/i;
+const request = /^(?:can|could|would) (?:you|anyone|somebody) (?:please )?(?:tell me|say|answer|remember)\s+/i;
+const indirect = /^(?:does|do) (?:anyone|anybody|someone|you) know\s+/i;
+const beginsQuestion = /^(?:who(?:se|'s)?|wh(?:at|ere|en|ich|y)(?:'s|'re)?|how(?:'s)?|(?:is|are|was|were|can|could|do|does|did|has|have|had|will|would|should)\s+(?:the|a|an|he|she|it|they|we|you|there|[a-z]+))\b/i;
+const statement = /^(?:(?:what|where|how|when|why) (?:i|you|we|they|he|she|it)\b|what happened (?:was|is)\b|how (?:nice|great|funny)\b)/i;
+const sentenceBoundary = new Intl.Segmenter("en", { granularity: "sentence" });
+
+export function normalizeQuestion(text) {
+  return text.replaceAll("’", "'")
+    .replace(/^what'?s\b/i, "What is")
+    .replace(/^who'?s\b/i, "Who is")
+    .replace(/^where'?s\b/i, "Where is")
+    .replace(/^when'?s\b/i, "When is");
+}
+
+export function detectQuestion(transcript) {
+  for (const { segment } of sentenceBoundary.segment(transcript.replaceAll("’", "'"))) {
+    const line = segment.trim().replace(/[?!.]+$/, "").replace(/\s+/g, " ");
+    const starts = [line, ...line.split(/[,;:]\s*|\s+[—–]\s+|\b(?:my question is|here's a question|got a question|quick question|trivia question)\s+/i).slice(1)];
+    for (const part of starts) {
+      const candidate = normalizeQuestion(part.trim().replace(leadIn, "").replace(request, "").replace(indirect, ""));
+      if (candidate.length < 8 || candidate.length > 280) continue;
+      if (statement.test(candidate)) continue;
+      if (beginsQuestion.test(candidate)) return `${candidate}?`;
+    }
+  }
+  return null;
+}

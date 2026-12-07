@@ -1,1 +1,26 @@
-# trivia-listener
+# Trivia Listener
+
+Trivia Listener detects spoken English trivia questions, ends the current audio clip, reads the answer aloud, and starts a new clip.
+
+## Run it on your computer
+
+1. Unzip the app into a folder and open a terminal in that folder.
+2. Run `python3 -m http.server 3000 --bind 127.0.0.1`. On Windows, use `py -m http.server 3000 --bind 127.0.0.1`.
+3. Open [http://localhost:3000](http://localhost:3000) in Google Chrome on the device with your mic and earbuds.
+
+## Use it
+
+1. Connect your earbuds and select them in your device’s audio settings. Use **Test earbud audio** to check that the sound reaches them.
+2. Click **Start listening** and allow microphone access. Ask a question such as “What is the largest planet?” and pause at the end of the question.
+3. Use **Stop listening** to end the session. Play or download each completed clip from **Recordings** before closing or refreshing the tab.
+
+Keep the page open and the device awake while listening. For a microphone-free test, type a question and click **Ask**.
+
+## Speech, answers, and recordings
+
+- Ask anyone you’re recording for consent before starting the mic.
+- Clips remain in the tab until you clear them or close the page. Downloaded copies are saved by your browser.
+- By default, your browser may process microphone audio through its speech service. **Recognize speech on this device** uses Chrome’s English language pack where supported.
+- Online lookup sends detected questions or search terms to Wikipedia or Wikidata. Turn it off for a small set of built-in answers. No API key is needed.
+- Question detection uses the browser’s final transcript. Give the question a brief pause and repeat it if it was missed. For general knowledge, the app may read a relevant excerpt and link to the article.
+- Audio follows your device’s selected output. The browser needs an installed or available text-to-speech voice.

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A hands-free trivia listener that speaks answers and saves separate audio clips.">
+  <meta name="theme-color" content="#f6f5fa">
+  <title>Trivia Listener</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        Trivia Listener
+      </div>
+      <button type="button" class="button button-outline" id="test-audio">Test earbud audio</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro">
+      <h1>Hands-free trivia</h1>
+      <p>Listen for a question, hear the answer, then keep listening.</p>
+    </section>
+
+    <div class="dashboard">
+      <section class="listener card" aria-labelledby="listener-title" data-phase="idle">
+        <div class="listener-top">
+          <h2 id="listener-title">Microphone</h2>
+          <span class="pill"><i aria-hidden="true"></i><span id="mic-status" role="status">Mic off</span></span>
+        </div>
+        <div class="waveform" id="waveform" aria-hidden="true"></div>
+        <p id="status-detail" class="status-detail" aria-live="polite">Connect your earbuds and select them as your audio output.</p>
+        <div class="mic-actions">
+          <button type="button" class="button button-primary" id="start"><span class="record-dot" aria-hidden="true"></span>Start listening</button>
+          <button type="button" class="button button-stop" id="stop" hidden><span class="stop-square" aria-hidden="true"></span>Stop listening</button>
+          <span class="timer" id="timer" hidden>0:00</span>
+        </div>
+      </section>
+
+      <section class="answer card" aria-labelledby="answer-title">
+        <div class="answer-top">
+          <h2 id="answer-title">Latest answer</h2>
+          <button type="button" class="text-button" id="replay" hidden>Read again</button>
+        </div>
+        <div class="answer-content" aria-live="polite" aria-atomic="true">
+          <p class="question" id="question" hidden></p>
+          <p class="answer-text empty" id="answer">Ask a trivia question to hear an answer.</p>
+          <a id="source" class="source" target="_blank" rel="noopener noreferrer" hidden></a>
+        </div>
+        <form id="ask-form">
+          <label for="typed-question">Try a question without the mic</label>
+          <div class="ask-row">
+            <input id="typed-question" type="text" placeholder="What is the largest planet?" maxlength="280" required>
+            <button class="button button-ask" type="submit" id="ask">Ask</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <section class="recordings card" aria-labelledby="recordings-title">
+      <div class="section-top">
+        <div>
+          <h2 id="recordings-title">Recordings</h2>
+          <p>Download any clips you want to keep before closing this tab.</p>
+        </div>
+        <button type="button" class="text-button" id="clear" hidden>Clear clips</button>
+      </div>
+      <p class="recordings-empty" id="no-clips">Your completed clips will appear here.</p>
+      <ol id="clips" class="clips" aria-label="Audio clips"></ol>
+    </section>
+
+    <details class="settings">
+      <summary>Voice and privacy settings</summary>
+      <div class="settings-content">
+        <label><input type="checkbox" id="local-voice"> Recognize speech on this device</label>
+        <p>Requires a supported Chrome version and an English language pack. When off, your browser may send microphone audio to its speech service.</p>
+        <label><input type="checkbox" id="online" checked> Look up questions online</label>
+        <p>Sends the detected question or search terms to Wikipedia or Wikidata. The app keeps recorded clips in this tab.</p>
+      </div>
+    </details>
+    <footer>
+      <p>Keep this page open while listening. Only record with everyone’s knowledge and consent.</p>
+    </footer>
+  </main>
+</body>
+</html>
