@@ -241,14 +241,14 @@ async function respond(question, session = null) {
   if (session) closeSegment(session, question);
   const controller = new AbortController();
   state.lookup = controller;
-  const timeout = setTimeout(() => controller.abort(), 4200);
+  const timeout = setTimeout(() => controller.abort(), 9000);
   phase("thinking", "Finding answer", session ? "The mic is paused while the answer loads." : "Looking up your typed question.");
   showAnswer(question);
   const online = ui.online.checked;
   let result;
   try {
     result = await answerQuestion(normalizeQuestion(question), { online, signal: controller.signal, database });
-    result ??= { text: online ? "I couldn’t verify that answer." : "That’s outside the offline answers." };
+    result ??= { text: online ? "No reliable match. Try repeating the question with the subject or another clue." : "No match in the available offline facts. Enable online lookup for more coverage.", spoken: online ? "No reliable match. Please rephrase." : "No offline match." };
   } catch {
     result = { text: controller.signal.aborted ? "The lookup timed out." : "The online lookup is unavailable." };
   } finally {
@@ -256,6 +256,9 @@ async function respond(question, session = null) {
   }
   if (state.lookup !== controller) return;
   result.spoken ??= result.text;
+  if (result.excerpt) {
+    result = { ...result, text: `Source context (not a confirmed short answer): ${result.text}`, spoken: `Possible answer context: ${result.spoken}` };
+  }
   showAnswer(question, result);
   phase("speaking", "Reading answer", session ? "The mic stays paused while the answer plays." : "Playing through your device’s selected audio output.");
   const played = await speak(result.spoken);
@@ -341,7 +344,7 @@ function recognize(session, segment) {
       const now = performance.now();
       const pending = segment.pending;
       let match = scanTranscript(transcript);
-      if (!match && pending && now - pending.updatedAt < 2500) {
+      if ((!match || match.fragment) && pending && now - pending.updatedAt < 4500) {
         match = scanTranscript(`${pending.text} ${transcript}`);
       }
       if (match?.question) {
