@@ -1,4 +1,5 @@
 import { answerQuestion } from "./facts.js";
+import { openKnowledgeDatabase } from "./knowledge-client.js";
 import { scanTranscript, normalizeQuestion } from "./speech.js";
 import { audioAvailable, playVoice, prepareVoice, unlockAudio } from "./voice.js";
 
@@ -12,7 +13,9 @@ const ui = {
   form: $("ask-form"), ask: $("ask"), typed: $("typed-question"),
   clips: $("clips"), noClips: $("no-clips"), clear: $("clear"),
   local: $("local-voice"), online: $("online"),
+  knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"),
 };
+const database = openKnowledgeDatabase();
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const mediaDevices = navigator.mediaDevices;
 const chromeVersion = Number(/\bChrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0);
@@ -207,7 +210,7 @@ function showAnswer(question, result) {
   ui.source.hidden = !result?.url;
   if (result?.url) {
     ui.source.href = result.url;
-    ui.source.textContent = result.excerpt ? "Read the Wikipedia article ↗" : `Source on ${result.label} ↗`;
+    ui.source.textContent = result.excerpt ? `Read the ${result.label} article ↗` : `Source on ${result.label} ↗`;
   } else {
     ui.source.removeAttribute("href");
   }
@@ -225,7 +228,7 @@ async function respond(question, session = null) {
   const online = ui.online.checked;
   let result;
   try {
-    result = await answerQuestion(normalizeQuestion(question), { online, signal: controller.signal });
+    result = await answerQuestion(normalizeQuestion(question), { online, signal: controller.signal, database });
     result ??= { text: online ? "I couldn’t verify that answer." : "That’s outside the offline answers." };
   } catch {
     result = { text: controller.signal.aborted ? "The lookup timed out." : "The online lookup is unavailable." };
@@ -509,3 +512,9 @@ ui.clear.addEventListener("click", () => {
 
 idle();
 prepareVoice();
+database.info.then((info) => {
+  if (!info) return;
+  const format = new Intl.NumberFormat("en-US");
+  ui.knowledgeCount.textContent = `${format.format(info.topics)} topics and ${format.format(info.facts)} facts`;
+  ui.knowledge.hidden = false;
+});

@@ -100,3 +100,22 @@ test("spoken trivia questions ending in a verb or preposition are complete", () 
     fragment: "What is the capital of",
   });
 });
+
+test("a database answer can resolve a question with online lookup disabled", async () => {
+  const response = { text: "Christopher Nolan.", label: "Wikidata" };
+  let calls = 0;
+  const database = {
+    async lookup(question, relation, signal) {
+      calls += 1;
+      assert.equal(question, "Who directed Inception?");
+      assert.deepEqual(relation.properties, ["P57"]);
+      assert.equal(relation.entityName, "Inception");
+      assert.equal(signal.aborted, false);
+      return response;
+    },
+  };
+  assert.equal(await answerQuestion("Who directed Inception?", {
+    online: false, database, signal: AbortSignal.timeout(500),
+  }), response);
+  assert.equal(calls, 1);
+});

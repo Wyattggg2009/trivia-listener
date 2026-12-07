@@ -143,6 +143,7 @@ h2 { font-size: 1.12rem; font-weight: 750; letter-spacing: -.028em; }
 .settings-content p { color: var(--muted); font-size: .81rem; margin: 5px 0 12px 20px; line-height: 1.5; }
 .settings-content p:last-child { margin-bottom: 0; }
 footer { padding: 17px 1px 30px; font-size: .77rem; line-height: 1.5; color: var(--muted); }
+.knowledge { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
 
 @media (max-width: 760px) {
   .shell { width: calc(100% - 34px); }

@@ -318,8 +318,7 @@ async function encyclopediaAnswer(question, entityName, signal) {
   return best ?? null;
 }
 
-async function onlineAnswer(question, signal) {
-  const relation = findRelation(question);
+async function onlineAnswer(question, relation, signal) {
   if (!relation) return encyclopediaAnswer(question, null, signal);
 
   const requests = new AbortController();
@@ -354,12 +353,16 @@ async function onlineAnswer(question, signal) {
   }
 }
 
-export async function answerQuestion(question, { online, signal }) {
+export async function answerQuestion(question, { online, signal, database }) {
   const key = plain(question);
   const offline = offlineAnswer(key);
-  if (offline || !online) return offline;
+  if (offline) return offline;
+  const relation = findRelation(question);
+  const local = await database?.lookup(question, relation, signal);
+  if (local) return local;
+  if (!online || signal?.aborted) return null;
   if (rememberedAnswers.has(key)) return rememberedAnswers.get(key);
-  const answer = await onlineAnswer(question, signal);
+  const answer = await onlineAnswer(question, relation, signal);
   if (answer) {
     if (rememberedAnswers.size >= 96) rememberedAnswers.delete(rememberedAnswers.keys().next().value);
     rememberedAnswers.set(key, answer);
