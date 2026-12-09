@@ -119,3 +119,14 @@ test("a database answer can resolve a question with online lookup disabled", asy
   }), response);
   assert.equal(calls, 1);
 });
+
+test("full natural-language clue questions still answer offline", async () => {
+  const cases = [
+    ["What number do the pockets on a roulette wheel go up to?", /^36\./],
+    ["When doves are used as a symbol of peace, what are they usually holding in their beak?", /^An olive branch\./],
+  ];
+  for (const [question, expected] of cases) {
+    assert.match((await answerQuestion(question, { online: false }))?.text ?? "", expected, question);
+  }
+  assert.equal(await answerQuestion("What are doves holding in their beaks in this photograph?", { online: false }), null);
+});

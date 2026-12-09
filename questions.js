@@ -62,6 +62,8 @@ const clueFacts = [
   [/^(?:what|which) (?:gas|element) (?:do|does) (?:plants|trees) (?:absorb|take in|use) (?:during|for) photosynthesis$/i, "Carbon dioxide.", "Photosynthesis"],
   [/^(?:what|which) (?:bird|animal) (?:is|serves as) (?:a|the) symbol of peace$/i, "A dove.", "Doves_as_symbols"],
   [/^(?:what|which) (?:branch|kind of branch|plant) (?:does|do) (?:a |the )?doves? (?:carry|hold) (?:in (?:its|their|the) beak)?$/i, "An olive branch.", "Olive_branch"],
+  [/^(?:when|if) (?:a dove|doves) (?:is|are) used as (?:a|the) symbol of peace,? what (?:is it|are they) (?:usually |typically )?(?:holding|carrying) in (?:its|their|a|the) beaks?$/i, "An olive branch.", "Olive_branch"],
+  [/^(?:what|which) number do (?:the )?pockets (?:on|of) (?:a|the) roulette wheel go up to$/i, "36. Roulette pockets run from 0 to 36, with a separate double-zero pocket on American wheels.", "Roulette"],
   [/^(?:how many (?:numbered )?pockets (?:does|are on) (?:a |an )?(?:roulette wheel|wheel of roulette)(?: have)?|(?:what (?:number|numbers)|pockets of a roulette wheel) (?:are (?:the pockets )?numbered |(?:do|does) (?:a |the )?roulette wheel (?:go|run) )?(?:from )?zero to what(?: number)?)$/i, "European roulette has 37 pockets, numbered 0 through 36. American roulette also has double zero.", "Roulette"],
 ];
 
