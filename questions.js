@@ -18,6 +18,7 @@ export function questionVariants(input) {
   };
   // Rewrites are deliberately narrow: no guessed missing subject or changed negation.
   const rewrites = [
+    [/^((?:in )?what year|when|(?:on )?what date) was (.+?) (sink|die|begin|start|end|fall)$/i, "$1 did $2 $3"],
     [/^(?:what|which) (?:planet|animal|bird|country|city|ocean|mountain) (?:is|would be) (?:the )?((?:largest|biggest|smallest|fastest|highest|tallest|hottest|closest|nearest|warmest)\b.*)$/i, (_, tail) => {
       const kind = q.match(/^(?:what|which) (\w+)/i)[1];
       return new RegExp("\\b" + kind + "\\b", "i").test(tail) ? "What is the " + tail : "What is the " + tail.replace(/^(largest|biggest|smallest|fastest|highest|tallest|hottest|closest|nearest|warmest)\b/i, "$1 " + kind);

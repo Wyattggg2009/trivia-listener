@@ -1,3 +1,5 @@
+import { eventFact, eventEvidence } from "./event-facts.js";
+import { mathAnswer } from "./math-answer.js";
 import { extraFact } from "./extra-facts.js";
 import { questionVariants, answerClue, searchTerms } from "./questions.js";
 import { countryCapitals, periodicTable, stateCapitals } from "./facts-data.js";
@@ -175,7 +177,7 @@ function chemistryAnswer(question) {
 }
 
 function offlineAnswer(question) {
-  const direct = capitalAnswer(question) ?? chemistryAnswer(question) ?? extraFact(question);
+  const direct = capitalAnswer(question) ?? chemistryAnswer(question) ?? eventFact(question) ?? extraFact(question);
   if (direct) return direct;
   for (const [pattern, answer, title] of builtIn) {
     if (pattern.test(question)) {
@@ -312,11 +314,13 @@ async function encyclopediaAnswer(question, entityName, signal, terms = question
     for (const [index, sentence] of segments.entries()) {
       const text = sentence.replace(/\([\s;,/:–-]*\)/g, "").replace(/\s{2,}/g, " ");
       if (text.length < 16 || text.length > 300 || !/[.!?]["')]*$/.test(text)) continue;
+      if (!eventEvidence(question, page.title, text)) continue;
       if (explanation && !/\b(?:because|due to|comes? from|caused by|results? from|result of|produced by)\b/i.test(text)) continue;
       const normalized = plain(`${page.title} ${text}`);
       if (subject && !` ${normalized} `.includes(` ${subject} `)) continue;
       const searchable = new Set(normalized.split(" "));
-      const matches = words.filter((word) => searchable.has(word) || searchable.has(`${word}s`)
+      const eventForms = {sink:["sank","sunk","foundered"],die:["died","death"],start:["started","began"],begin:["began","started"],end:["ended","finished"],fall:["fell"]};
+      const matches = words.filter((word) => searchable.has(word) || eventForms[word]?.some(form => searchable.has(form)) || searchable.has(`${word}s`)
         || (word.length >= 5 && word.endsWith("s") && searchable.has(word.slice(0, -1)))).length;
       if (matches < Math.ceil(words.length * 0.6)) continue;
       const score = matches / words.length - ((page.index ?? 1) - 1) * 0.06 - index * 0.025 - text.length / 6000;
@@ -365,8 +369,10 @@ async function onlineAnswer(question, relation, signal) {
 }
 
 export function quickAnswer(question) {
+  const calculation = mathAnswer(question);
+  if (calculation) return calculation;
   for (const variant of questionVariants(question)) {
-    const direct = offlineAnswer(plain(variant)) ?? answerClue(variant);
+    const direct = mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
     if (direct) return direct;
   }
   const choices = String(question ?? "").match(/^(.+?)[?:]\s*(.{1,180})$/);
@@ -375,7 +381,7 @@ export function quickAnswer(question) {
   if (options.length < 2 || options.length > 5) return null;
   const normalizeOption = value => plain(value).replace(/^(?:a|b|c|d|e) (?=.)/, "").replace(/^the /, "");
   for (const variant of questionVariants(choices[1])) {
-    const direct = offlineAnswer(plain(variant)) ?? answerClue(variant);
+    const direct = mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
     const answerKey = direct && plain(direct.term ?? direct.text).replace(/^the /, "");
     if (answerKey && options.filter(option => normalizeOption(option) === answerKey).length === 1) return direct;
   }
@@ -394,6 +400,11 @@ export async function answerQuestion(question, { online, signal = new AbortContr
   let local;
   try { local = await database?.lookup(canonical, relation, signal); }
   catch { signal.throwIfAborted(); }
+  if (local?.excerpt && /^(?:when|(?:in )?what year|(?:on )?what date|what day)\b/i.test(canonical)) {
+    let title = "";
+    try { title = decodeURIComponent(new URL(local.url).pathname.split("/").pop()); } catch {}
+    if (!eventEvidence(canonical, title, local.text)) local = null;
+  }
   // Prefer actual facts. An article excerpt is context, not necessarily a direct answer.
   if (local && (!local.excerpt || !online)) return local;
   if (!online || signal.aborted) return local ?? null;

@@ -42,3 +42,7 @@ Keep the page open and the device awake while listening. For a microphone-free t
 ## Verify answer lookup
 
 The development workflow runs Node 22 tests, Python snapshot tests, integrity verification, a static build and a real Chromium browser smoke test. On a developer machine run `node --test`, `python3 -m unittest discover -s tests` and `python3 scripts/build_browser.py`. No terminal is needed on the Chromebook.
+
+## Math in the browser
+
+Type or say calculations such as `what is twenty percent of fifty`, `(3 + 5) ÷ 2`, or `solve 2x + 3 = 11`. The calculator runs locally before any lookup. It supports arithmetic, fractions, decimals, percentages, powers, square roots, and linear equations in x. It does not solve open-ended word problems or nonlinear equations.

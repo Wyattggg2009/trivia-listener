@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist"
 SOURCES = ("index.html", "styles.css", "app.js", "facts.js", "facts-data.js",
            "speech.js", "knowledge-client.js", "questions.js", "local-ai.js",
-           "narrator.js", "answer-audio.js", "extra-facts.js", "browser-snapshot.js", "snapshot-worker.js",
+           "narrator.js", "answer-audio.js", "extra-facts.js", "event-facts.js", "math-answer.js", "browser-snapshot.js", "snapshot-worker.js",
            "snapshot-lookup.js", "voice.js", "voice-worker.js", "README.md")
 PACKAGE = "@sqlite.org/sqlite-wasm@3.54.1-build1"
 
