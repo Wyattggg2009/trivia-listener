@@ -3,8 +3,9 @@ import { createBrowserSnapshot } from "./browser-snapshot.js";
 import { localAIAvailability, answerWithLocalAI } from "./local-ai.js";
 import { answerQuestion } from "./facts.js";
 import { openKnowledgeDatabase } from "./knowledge-client.js";
-import { scanTranscript, normalizeQuestion } from "./speech.js";
-import { audioAvailable, playVoice, prepareVoice, unlockAudio } from "./voice.js";
+import { heardReplay, resolveTranscript, normalizeQuestion } from "./speech.js";
+import { spellingFor } from "./answer-audio.js";
+import { audioAvailable, playVoice, prepareVoice, unlockAudio, warmSpeech } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -56,6 +57,9 @@ const copy = $("copy-answer");
 const samples = [...document.querySelectorAll("[data-sample]")];
 const recording = $("record-clips");
 const readAloud = $("speak-answers");
+const spellAnswers = $("spell-answers");
+const spellOnly = $("spell-only");
+const stopAudio = $("stop-answer-audio");
 
 function renderHistory() {
   $("history-count").textContent = `${history.length} ${history.length === 1 ? "question" : "questions"}`;
@@ -150,7 +154,9 @@ function phase(name, label, detail) {
   ui.microphone.disabled = busy;
   ui.findMics.disabled = busy;
   ui.test.disabled = busy || !audioAvailable;
-  ui.replay.disabled = busy || !audioAvailable;
+  ui.replay.disabled = (busy && name !== "listening") || !audioAvailable;
+  spellOnly.disabled = ui.replay.disabled;
+  stopAudio.hidden = name !== "speaking";
   ui.local.disabled = busy;
   ui.typed.disabled = busy;
   ui.ask.disabled = busy;
@@ -322,17 +328,29 @@ function stopListening(detail = "Listening stopped. The microphone is off.") {
   ui.start.focus();
 }
 
-async function speak(text) {
+async function speak(text, spelling = null, aside = "") {
   const playback = new AbortController();
   state.speech = playback;
+  const signal = playback.signal;
   try {
-    return await playVoice(text, playback.signal);
+    // Queue the opening answer first. Prepare the spelling while the answer plays.
+    const first = playVoice(text, signal);
+    const next = spelling ? warmSpeech(spelling, signal) : null;
+    const played = await first;
+    if (spelling && !signal.aborted) {
+      ui.status.textContent = "Spelling answer";
+      await playVoice(spelling, signal, next);
+    }
+    if (aside && !signal.aborted) await playVoice(aside, signal);
+    return { played, skipped: signal.aborted };
   } catch {
-    return false;
+    return { played: false, skipped: signal.aborted };
   } finally {
     if (state.speech === playback) state.speech = null;
   }
 }
+
+stopAudio.addEventListener("click", () => state.speech?.abort());
 
 function showAnswer(question, result) {
   $("copy-status").textContent = "";
@@ -352,8 +370,14 @@ function showAnswer(question, result) {
   } else {
     ui.source.removeAttribute("href");
   }
+  const spelling = spellingFor(result);
+  $("answer-spelling").hidden = !spelling;
+  $("answer-spelling").textContent = spelling ? "Spelling: " + spelling.shown : "";
+  $("answer-detail").hidden = !result?.detail;
+  $("answer-detail").textContent = result?.detail ?? "";
   ui.replay.hidden = !result?.spoken;
-  state.latest = result?.spoken ?? null;
+  spellOnly.hidden = !spelling;
+  state.latest = result?.spoken ? { result, spelling } : null;
 }
 
 async function respond(question, session = null) {
@@ -361,7 +385,7 @@ async function respond(question, session = null) {
   const controller = new AbortController();
   state.lookup = controller;
   const searchTimeout = new AbortController();
-  const timeout = setTimeout(() => searchTimeout.abort(), 9000);
+  const timeout = setTimeout(() => searchTimeout.abort(), 5400);
   const searchSignal = AbortSignal.any([controller.signal, searchTimeout.signal]);
   phase("thinking", "Finding answer", session ? "The mic is paused while the answer loads." : "Looking up your typed question.");
   showAnswer(question);
@@ -384,7 +408,7 @@ async function respond(question, session = null) {
   }
   result ??= { text: failed ? (searchTimeout.signal.aborted ? "Search timed out. Try repeating the question." : "Search unavailable. Check your connection or try rephrasing.") : online ? "No reliable match. Try repeating the question with the subject or another clue." : "No match in the available offline facts. Enable online lookup for more coverage.", spoken: "No reliable match. Please rephrase." };
   if (state.lookup !== controller) return;
-  result.spoken ??= result.text;
+  result = { ...result, spoken: result.spoken ?? result.text };
   if (result.excerpt) {
     result = { ...result, text: `Source context (not a confirmed short answer): ${result.text}`, spoken: `Possible answer context: ${result.spoken}` };
   }
@@ -399,14 +423,15 @@ async function respond(question, session = null) {
     return;
   }
   phase("speaking", "Reading answer", session ? "The mic stays paused while the answer plays." : "Playing through your device’s selected audio output.");
-  const played = await speak(ui.narrator.checked ? narrateAnswer(result, narrationCount++) : result.spoken);
-  if (session && played) await new Promise((resolve) => setTimeout(resolve, 70));
+  const aside = ui.narrator.checked ? narrateAnswer({ ...result, spoken: "" }, narrationCount++).trim() : "";
+  const { played, skipped } = await speak(result.spoken, spellAnswers.checked ? state.latest?.spelling?.spoken : null, aside);
+  if (session && (played || skipped)) await new Promise(resolve => setTimeout(resolve, 80));
   if (state.lookup !== controller) return;
   state.lookup = null;
   if (session) {
-    startSegment(session, played ? "" : "Listening again. Audio playback failed. Check your device’s voice and audio settings.");
+    startSegment(session, played || skipped ? "" : "Listening again. Audio playback failed. Check your device’s voice and audio settings.");
   } else {
-    idle(played ? defaultDetail : "Audio playback failed. The answer is on screen.");
+    idle(skipped ? "Playback stopped. The answer is on screen." : played ? defaultDetail : "Audio playback failed. The answer is on screen.");
   }
 }
 
@@ -445,7 +470,7 @@ function recognize(session, segment) {
   recognizer.lang = locale;
   recognizer.continuous = true;
   recognizer.interimResults = false;
-  recognizer.maxAlternatives = 2;
+  recognizer.maxAlternatives = 3;
   if ("processLocally" in recognizer) recognizer.processLocally = session.local;
 
   function reconnect(interrupted = false) {
@@ -479,17 +504,18 @@ function recognize(session, segment) {
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index];
       if (!result.isFinal) continue;
-      const transcript = result[0].transcript;
+      const transcript = result[0]?.transcript;
+      if (heardReplay(transcript)) {
+        if (state.latest) {
+          void replayLatest();
+          return;
+        }
+        continue;
+      }
       const now = performance.now();
       const pending = segment.pending;
-      let match = scanTranscript(transcript);
-      if ((!match || match.fragment) && pending && now - pending.updatedAt < 4500) {
-        match = scanTranscript(`${pending.text} ${transcript}`);
-      }
-      if (!match?.question && result[1] && result[1].confidence >= .6) {
-        const alternate = scanTranscript(result[1].transcript);
-        if (!match?.fragment && alternate?.question) match = alternate;
-      }
+      const alternatives = Array.from(result).slice(0, 3);
+      const match = resolveTranscript(alternatives, pending && now - pending.updatedAt < 5200 ? pending.text : "");
       if (match?.question) {
         void respond(match.question, session);
         return;
@@ -651,8 +677,8 @@ if (trackInputAvailable) {
 ui.test.addEventListener("click", async () => {
   unlockAudio();
   phase("speaking", "Testing audio", "Listen for the test message in your earbuds.");
-  const played = await speak("Trivia Listener audio test.");
-  idle(played ? "Test complete. Start listening when you’re ready." : "The test didn’t play. Check your device’s voice and audio settings.");
+  const { played, skipped } = await speak("Trivia Listener audio test.");
+  idle(skipped ? "Audio test stopped." : played ? "Test complete. Start listening when you’re ready." : "The test didn’t play. Check your device’s voice and audio settings.");
   ui.test.focus();
 });
 ui.form.addEventListener("submit", (event) => {
@@ -663,14 +689,30 @@ ui.form.addEventListener("submit", (event) => {
     void respond(typed);
   }
 });
-ui.replay.addEventListener("click", async () => {
-  if (!state.latest || state.phase !== "idle") return;
+async function replayLatest(onlySpelling = false) {
+  if (!state.latest || !["idle", "listening"].includes(state.phase)) return;
+  const { result, spelling } = state.latest;
+  if (onlySpelling && !spelling) return;
+  const session = state.session;
+  if (session) closeSegment(session);
   unlockAudio();
-  phase("speaking", "Reading answer", "Playing through your device’s selected audio output.");
-  const played = await speak(state.latest);
-  idle(played ? defaultDetail : "Audio playback failed. Check your device’s voice and audio settings.");
-  ui.replay.focus();
-});
+  phase("speaking", onlySpelling ? "Spelling answer" : "Replaying answer",
+    session ? "The mic is paused for playback. Listening resumes when audio stops." : "Playing through your selected audio output.");
+  const { played, skipped } = await speak(
+    onlySpelling ? spelling.spoken : result.spoken,
+    !onlySpelling && spellAnswers.checked ? spelling?.spoken : null,
+  );
+  if (session) {
+    if (state.session !== session) return;
+    if (played || skipped) await new Promise(resolve => setTimeout(resolve, 80));
+    if (state.session === session) startSegment(session, "Listening again.");
+  } else {
+    idle(skipped ? "Playback stopped." : played ? defaultDetail : "Audio playback failed. The answer is on screen.");
+  }
+}
+
+ui.replay.addEventListener("click", () => void replayLatest());
+spellOnly.addEventListener("click", () => void replayLatest(true));
 ui.clear.addEventListener("click", () => {
   for (const { url, row } of savedClips.values()) {
     row.querySelector("audio").pause();

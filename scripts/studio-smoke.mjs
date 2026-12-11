@@ -29,10 +29,13 @@ try {
     await page.locator("#settings summary").click();
     await page.locator("#speak-answers").uncheck();
     assert.equal(await page.locator("#online").isChecked(), false);
+    assert.equal(await page.locator("#spell-answers").isChecked(), true);
     await page.getByRole("button", { name: "Space", exact: true }).click();
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await assertText(page.locator("#answer"), /Jupiter/);
     await assertText(page.locator("#answer-kind"), /DIRECT MATCH/);
+    await assertText(page.locator("#answer-spelling"), /J · U · P · I · T · E · R/);
+    await assertText(page.locator("#answer-detail"), /more mass/);
     await page.locator("#edit-question").click();
     assert.match(await page.locator("#typed-question").inputValue(), /biggest/);
     await page.locator("#typed-question").fill("zzzxxyy a wholly unrelated fake topic");
@@ -58,6 +61,17 @@ try {
 
   const context = await browser.newContext({ permissions: ["microphone"] });
   const mic = await context.newPage();
+  await mic.route("**/voice.js", route => route.fulfill({contentType:"text/javascript",body:`
+    export const audioAvailable = true;
+    export const prepareVoice = () => {};
+    export const unlockAudio = () => {};
+    export const warmSpeech = async () => null;
+    export const playVoice = (text, signal) => new Promise(resolve => {
+      (window.spoken ??= []).push(text);
+      const id = setTimeout(() => resolve(true), 120);
+      signal.addEventListener("abort", () => { clearTimeout(id); resolve(false); }, {once:true});
+    });
+  `}));
   await mic.addInitScript(() => {
     // Use a generated tone rather than relying on a physical microphone or speech service.
     navigator.mediaDevices.getUserMedia = async () => {
@@ -97,6 +111,15 @@ try {
   await assertText(mic.locator("#answer"), /Paris/);
   await mic.waitForFunction(() => !!window.activeRecognizer, {}, { timeout: 6500 }).catch(async err => { throw new Error(await mic.locator("#status-detail").innerText(), { cause: err }); });
   assert.equal(await mic.evaluate(() => window.clipStarts), 0);
+  await mic.evaluate(() => window.transcribe("replay the answer"));
+  await mic.waitForFunction(() => window.spoken?.length === 2 && !!window.activeRecognizer);
+  assert.deepEqual(await mic.evaluate(() => window.spoken), ["Paris.", "Spelled: pee, ay, ar, eye, ess."]);
+  await mic.locator("#spell-only").click();
+  await mic.waitForFunction(() => window.spoken.length === 3 && !!window.activeRecognizer);
+  assert.match(await mic.evaluate(() => window.spoken.at(-1)), /^Spelled:/);
+  await mic.locator("#replay").click();
+  await mic.locator("#stop-answer-audio").click();
+  await mic.waitForFunction(() => !!window.activeRecognizer);
   await mic.locator("#stop").click();
   assert.equal(await mic.evaluate(() => window.activeRecognizer), null);
   await mic.locator(".device summary").click();
@@ -109,5 +132,29 @@ try {
   await mic.locator("#clips li").first().waitFor();
   assert.match(await mic.locator("#clips a").first().getAttribute("download"), /^trivia-clip-/);
   assert.deepEqual(errors, []);
-  console.log("Studio passed responsive, typed, history, practice, simulated speech, and opt-in recording checks.");
+  const audio = await browser.newPage();
+  await audio.addInitScript(() => {
+    const Original = window.Worker;
+    window.synthesis = [];
+    window.Worker = class extends Original {
+      constructor(url, options) {
+        super(url, options);
+        this.probeVoice = String(url).endsWith("/voice-worker.js");
+        if (this.probeVoice) this.addEventListener("message", ({ data }) => {
+          if (data.samples) window.synthesis.push(data.samples.length);
+        });
+      }
+    };
+  });
+  await audio.goto(origin);
+  await audio.locator("#typed-question").fill("What is the chemical symbol for gold?");
+  await audio.locator("#ask").click();
+  await assertText(audio.locator("#answer"), /^Au[.]/);
+  await audio.waitForFunction(() => window.synthesis.length === 2 && document.querySelector("#mic-status").textContent === "Mic off", {}, {timeout:15000});
+  const lengths = await audio.evaluate(() => window.synthesis);
+  assert.ok(lengths.every(size => size > 1200));
+  await audio.locator("#replay").click();
+  await audio.waitForFunction(() => document.querySelector("#mic-status").textContent === "Mic off", {}, {timeout:15000});
+  assert.equal(await audio.evaluate(() => window.synthesis.length), 2, "Replay uses cached audio");
+  console.log("Studio passed responsive, typed, history, practice, simulated speech, opt-in recording, and audible-data synthesis/replay checks.");
 } finally { await browser?.close(); server.kill(); }

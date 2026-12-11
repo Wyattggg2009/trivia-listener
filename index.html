@@ -48,7 +48,10 @@
       </div>
 
       <section class="answer card" aria-labelledby="answer-title">
-        <div class="card-header"><div><p class="eyebrow">02 / ANSWER DESK</p><h2 id="answer-title">Ask anything trivia</h2></div></div>
+        <div class="card-header"><div><p class="eyebrow">02 / ANSWER DESK</p><h2 id="answer-title">Ask anything trivia</h2></div>
+          <div class="answer-controls"><button type="button" class="button secondary" id="replay" hidden>Replay answer</button>
+          <button type="button" class="button danger" id="stop-answer-audio" hidden>Stop audio</button></div>
+        </div>
         <form id="ask-form">
           <label for="typed-question">Type or paste a question</label>
           <div class="input-row"><input id="typed-question" type="text" placeholder="What’s the largest planet?" maxlength="280" required>
@@ -63,11 +66,13 @@
           <span class="answer-kind" id="answer-kind">STANDING BY</span>
           <p class="question" id="question" hidden></p>
           <p class="answer-text empty" id="answer">Your answer will show up here.</p>
+          <p id="answer-spelling" class="answer-spelling" hidden></p>
+          <p id="answer-detail" class="answer-detail" hidden></p>
           <a id="source" class="source" target="_blank" rel="noopener noreferrer" hidden></a>
         </div>
         <div class="actions">
           <button type="button" class="button secondary" id="edit-question" hidden>Edit question</button>
-          <button type="button" class="button secondary" id="replay" hidden>Read again</button>
+          <button type="button" class="button secondary" id="spell-only" hidden>Spell only</button>
           <button type="button" class="button secondary" id="copy-answer" hidden>Copy answer</button>
         </div>
         <p class="fine" id="copy-status" role="status"></p>
@@ -100,6 +105,8 @@
       <summary><strong>Voice &amp; privacy</strong><span>Controls</span></summary>
       <div class="settings-content">
         <label class="toggle"><input type="checkbox" id="speak-answers" checked> Read answers aloud automatically</label>
+        <label class="toggle"><input type="checkbox" id="spell-answers" checked> Spell short answers after saying them</label>
+        <p>Works for names, terms, and numbers. Long explanations and unverified guesses aren’t spelled out.</p>
         <label class="toggle"><input type="checkbox" id="local-voice"> Recognize speech on this device</label>
         <p>Needs a supported Chrome version and English speech pack. Otherwise, your browser may send audio to its speech service.</p>
         <label class="toggle"><input type="checkbox" id="narrator-mode"> Dry-humor narrator</label>

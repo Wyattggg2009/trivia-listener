@@ -1,3 +1,4 @@
+import { extraFact } from "./extra-facts.js";
 import { questionVariants, answerClue, searchTerms } from "./questions.js";
 import { countryCapitals, periodicTable, stateCapitals } from "./facts-data.js";
 
@@ -174,10 +175,19 @@ function chemistryAnswer(question) {
 }
 
 function offlineAnswer(question) {
-  const direct = capitalAnswer(question) ?? chemistryAnswer(question);
+  const direct = capitalAnswer(question) ?? chemistryAnswer(question) ?? extraFact(question);
   if (direct) return direct;
   for (const [pattern, answer, title] of builtIn) {
-    if (pattern.test(question)) return { text: answer, label: "Wikipedia", url: wikipediaPage(title) };
+    if (pattern.test(question)) {
+      const extra = {
+        Jupiter: ["Jupiter has more mass than all the other planets combined.", "Jupiter"],
+        Mars: ["Iron minerals in the surface dust give it a reddish color.", "Mars"],
+        Neil_Armstrong: ["He stepped onto the Moon during Apollo 11 in July 1969.", "Neil Armstrong"],
+        Mount_Everest: ["Everest is the highest peak above sea level, not the tallest measured from its base.", "Mount Everest"],
+        World_War_II: ["Germany surrendered in May; Japan formally surrendered in September.", "1945"],
+      }[title];
+      return { text: answer, label: "Wikipedia", url: wikipediaPage(title), ...(extra && { detail: extra[0], term: extra[1] }) };
+    }
   }
   return null;
 }
@@ -354,13 +364,29 @@ async function onlineAnswer(question, relation, signal) {
   }
 }
 
-export async function answerQuestion(question, { online, signal = new AbortController().signal, database }) {
-  const variants = questionVariants(question);
-  if (!variants.length || signal.aborted) return null;
-  for (const variant of variants) {
+export function quickAnswer(question) {
+  for (const variant of questionVariants(question)) {
     const direct = offlineAnswer(plain(variant)) ?? answerClue(variant);
     if (direct) return direct;
   }
+  const choices = String(question ?? "").match(/^(.+?)[?:]\s*(.{1,180})$/);
+  if (!choices) return null;
+  const options = choices[2].replace(/[.!?]+$/, "").split(/\s+or\s+|,\s*/i).filter(Boolean);
+  if (options.length < 2 || options.length > 5) return null;
+  const normalizeOption = value => plain(value).replace(/^(?:a|b|c|d|e) (?=.)/, "").replace(/^the /, "");
+  for (const variant of questionVariants(choices[1])) {
+    const direct = offlineAnswer(plain(variant)) ?? answerClue(variant);
+    const answerKey = direct && plain(direct.term ?? direct.text).replace(/^the /, "");
+    if (answerKey && options.filter(option => normalizeOption(option) === answerKey).length === 1) return direct;
+  }
+  return null;
+}
+
+export async function answerQuestion(question, { online, signal = new AbortController().signal, database }) {
+  const variants = questionVariants(question);
+  if (!variants.length || signal.aborted) return null;
+  const quick = quickAnswer(question);
+  if (quick) return quick;
 
   const canonical = variants[0].replace(/[?!.]+$/, "") + "?";
   const key = plain(canonical);

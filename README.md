@@ -25,7 +25,7 @@ Microphone permission and speech recognition depend on the browser and device po
 3. Click **Start listening** and allow microphone access. Ask a question and pause at the end. The app resumes listening after each answer. If it heard you wrong, stop listening, choose **Edit question**, and correct the wording without using the mic.
 4. Use **Stop listening** to end the session or change microphones. To record clips, opt in under **Microphone & clips** before starting. Download clips from **Recordings** before closing or refreshing; the app keeps up to the latest 30 clips or 32 MiB, whichever comes first, with a 10-minute maximum continuous clip.
 
-Keep the page open and the device awake while listening. For a microphone-free test, type a question and click **Ask**, or try the **Practice round**. **Answer history** holds the latest 24 questions for this tab only. You can turn off automatic answer audio in **Voice & privacy** without disabling audio replay.
+Keep the page open and the device awake while listening. For a microphone-free test, type a question and click **Ask**, or try the **Practice round**. **Answer history** holds the latest 24 questions for this tab only. Short sourced answers are read out first, then spelled letter by letter. Use **Replay answer**, say “replay the answer” while listening, or tap **Spell only**. The microphone pauses for playback and resumes automatically. Use **Stop audio** to skip the rest. You can switch off automatic speech or spelling in **Voice & privacy**.
 
 ## Speech, answers, and recordings
 
