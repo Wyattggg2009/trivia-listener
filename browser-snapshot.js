@@ -25,7 +25,7 @@ export function createBrowserSnapshot(makeWorker = () => new Worker(new URL("./s
   }
   return {
     get info() { return info; },
-    open() {
+    open(edition = "standard") {
       if (info) return Promise.resolve(info);
       if (opening) return opening;
       try {
@@ -34,7 +34,7 @@ export function createBrowserSnapshot(makeWorker = () => new Worker(new URL("./s
         worker.onerror=stop;
       } catch { return Promise.resolve(null); }
       const current=worker;
-      opening=request("init",{},120000).then(value=>{
+      opening=request("init",{edition},edition === "expanded" ? 180000 : 120000).then(value=>{
         if (worker!==current) return null;
         if (!value) { stop(); return null; }
         info=value; opening=undefined; return info;

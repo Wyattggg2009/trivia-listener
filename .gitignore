@@ -1,1 +1,7 @@
 __pycache__/
+dist/
+trivia-listener-browser.zip
+node_modules/
+__pycache__/
+
+data/expanded/

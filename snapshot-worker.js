@@ -37,13 +37,54 @@ async function downloadSnapshot(url) {
   if (new TextDecoder().decode(bytes.subarray(0,16)) !== "SQLite format 3\0") throw new Error("Invalid SQLite snapshot");
   return bytes;
 }
-async function initialize() {
+async function expandedSnapshot() {
+  const base = new URL("./data/expanded/", import.meta.url);
+  const response=await fetch(new URL("catalog.json",base),{credentials:"same-origin"});
+  if(!response.ok) throw Error("Expanded catalog unavailable");
+  const manifest=await response.json();
+  if(!Number.isSafeInteger(manifest.rawBytes)||manifest.rawBytes<4096||manifest.rawBytes>MAX_BYTES
+     ||!Array.isArray(manifest.parts)||!manifest.parts.length||manifest.parts.length>10
+     ||!manifest.parts.every((part,i)=>part===`encyclopedia-${String(i).padStart(2,"0")}.part`))
+    throw Error("Invalid expanded catalog");
+  let index=0, input;
+  const gzip=new ReadableStream({
+    async pull(controller) {
+      for(;;){
+        if(!input){
+          if(index===manifest.parts.length){controller.close();return;}
+          const part=await fetch(new URL(manifest.parts[index++],base),{credentials:"same-origin"});
+          if(!part.ok||!part.body)throw Error("Expanded snapshot part failed");
+          input=part.body.getReader();
+        }
+        const next=await input.read();
+        if(!next.done){controller.enqueue(next.value);return;}
+        input.releaseLock();input=null;
+      }
+    },
+    cancel(){return input?.cancel();}
+  });
+  const output=gzip.pipeThrough(new DecompressionStream("gzip")).getReader();
+  const bytes=new Uint8Array(manifest.rawBytes);
+  let offset=0;
+  try{
+    for(;;){
+      const item=await output.read();
+      if(item.done)break;
+      if(offset+item.value.byteLength>bytes.length)throw Error("Expanded snapshot larger than catalog");
+      bytes.set(item.value,offset);offset+=item.value.byteLength;
+    }
+  } finally { await output.cancel().catch(()=>{}); }
+  if(offset!==bytes.length||new TextDecoder().decode(bytes.subarray(0,16))!=="SQLite format 3\0")
+    throw Error("Invalid expanded snapshot");
+  return bytes;
+}
+async function initialize(edition) {
   if (db) return;
   // The runtime is bundled locally in the static build; no third-party question requests.
   globalThis.sqlite3ApiConfig = { disable: { vfs: { opfs: true, "opfs-sahpool": true, "opfs-wl": true, kvvfs: true } } };
   const { default: init } = await import("./vendor/sqlite/index.mjs");
   const sqlite = await init();
-  const bytes = await downloadSnapshot(new URL("./data/knowledge.sqlite.gz", import.meta.url));
+  const bytes = edition==="expanded" ? await expandedSnapshot() : await downloadSnapshot(new URL("./data/knowledge.sqlite.gz", import.meta.url));
   const candidate = new sqlite.oo1.DB();
   try {
     const pointer = sqlite.wasm.allocFromTypedArray(bytes);
@@ -57,12 +98,12 @@ async function initialize() {
 }
 const rows = (sql, bind=[]) => db.exec({sql,bind,rowMode:"object",returnValue:"resultRows"});
 self.onmessage = async ({data}) => {
-  const {id,type,question,relation} = data;
+  const {id,type,question,relation,edition} = data;
   try {
     if (type === "init") {
-      await initialize();
+      await initialize(edition);
       const m = Object.fromEntries(rows("SELECT key,value FROM metadata").map(r=>[r.key,r.value]));
-      const info={topics:Number(m.topics),facts:Number(m.facts),snapshot:m.snapshot,mode:"browser"};
+      const info={topics:Number(m.topics),facts:Number(m.facts),snapshot:m.snapshot,mode:"browser",edition:edition==="expanded"?"expanded":"standard"};
       if (!Number.isSafeInteger(info.topics)||!Number.isSafeInteger(info.facts)) throw Error("Invalid snapshot metadata");
       self.postMessage({id,ok:true,value:info});
     } else if (type === "lookup" && db) {

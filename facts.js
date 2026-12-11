@@ -1,3 +1,8 @@
+import { fastTopicAnswer } from "./glossary.js";
+import { eventFact, eventEvidence } from "./event-facts.js";
+import { practicalAnswer } from "./practical-answer.js";
+import { mathAnswer } from "./math-answer.js";
+import { extraFact } from "./extra-facts.js";
 import { questionVariants, answerClue, searchTerms } from "./questions.js";
 import { countryCapitals, periodicTable, stateCapitals } from "./facts-data.js";
 
@@ -174,10 +179,19 @@ function chemistryAnswer(question) {
 }
 
 function offlineAnswer(question) {
-  const direct = capitalAnswer(question) ?? chemistryAnswer(question);
+  const direct = capitalAnswer(question) ?? chemistryAnswer(question) ?? eventFact(question) ?? extraFact(question) ?? fastTopicAnswer(question);
   if (direct) return direct;
   for (const [pattern, answer, title] of builtIn) {
-    if (pattern.test(question)) return { text: answer, label: "Wikipedia", url: wikipediaPage(title) };
+    if (pattern.test(question)) {
+      const extra = {
+        Jupiter: ["Jupiter has more mass than all the other planets combined.", "Jupiter"],
+        Mars: ["Iron minerals in the surface dust give it a reddish color.", "Mars"],
+        Neil_Armstrong: ["He stepped onto the Moon during Apollo 11 in July 1969.", "Neil Armstrong"],
+        Mount_Everest: ["Everest is the highest peak above sea level, not the tallest measured from its base.", "Mount Everest"],
+        World_War_II: ["Germany surrendered in May; Japan formally surrendered in September.", "1945"],
+      }[title];
+      return { text: answer, label: "Wikipedia", url: wikipediaPage(title), ...(extra && { detail: extra[0], term: extra[1] }) };
+    }
   }
   return null;
 }
@@ -302,11 +316,13 @@ async function encyclopediaAnswer(question, entityName, signal, terms = question
     for (const [index, sentence] of segments.entries()) {
       const text = sentence.replace(/\([\s;,/:–-]*\)/g, "").replace(/\s{2,}/g, " ");
       if (text.length < 16 || text.length > 300 || !/[.!?]["')]*$/.test(text)) continue;
+      if (!eventEvidence(question, page.title, text)) continue;
       if (explanation && !/\b(?:because|due to|comes? from|caused by|results? from|result of|produced by)\b/i.test(text)) continue;
       const normalized = plain(`${page.title} ${text}`);
       if (subject && !` ${normalized} `.includes(` ${subject} `)) continue;
       const searchable = new Set(normalized.split(" "));
-      const matches = words.filter((word) => searchable.has(word) || searchable.has(`${word}s`)
+      const eventForms = {sink:["sank","sunk","foundered"],die:["died","death"],start:["started","began"],begin:["began","started"],end:["ended","finished"],fall:["fell"]};
+      const matches = words.filter((word) => searchable.has(word) || eventForms[word]?.some(form => searchable.has(form)) || searchable.has(`${word}s`)
         || (word.length >= 5 && word.endsWith("s") && searchable.has(word.slice(0, -1)))).length;
       if (matches < Math.ceil(words.length * 0.6)) continue;
       const score = matches / words.length - ((page.index ?? 1) - 1) * 0.06 - index * 0.025 - text.length / 6000;
@@ -319,8 +335,37 @@ async function encyclopediaAnswer(question, entityName, signal, terms = question
   return best ?? null;
 }
 
+function encyclopediaTopic(question) {
+  const q = question.trim().replace(/[?!.]+$/,"");
+  let subject = q.match(/^(?:define|tell me about|what (?:is|are)|who (?:is|was|were)) (.+)$/i)?.[1];
+  if (!subject) return null;
+  subject=subject.replace(/^(?:a|an|the) /i,"");
+  if (subject.length>95 || subject.split(/\s+/).length>8 || /\b(?:first|largest|smallest|most|oldest|fastest|best|cause|capital|currency|inventor|movie was|population|president of|happened|vs)\b/i.test(subject)) return null;
+  return subject;
+}
+
+async function exactWikipediaTopic(subject, signal) {
+  const result = await query(wikipedia,{
+    action:"query", titles:subject, redirects:1, prop:"extracts|info|pageprops", exintro:1,
+    explaintext:1, exchars:850, inprop:"url", formatversion:2,
+  },signal);
+  const page=result.query?.pages?.[0];
+  if(!page?.extract || !page.fullurl || page.pageprops?.disambiguation !== undefined) return null;
+  const sentences=[...new Intl.Segmenter("en",{granularity:"sentence"}).segment(page.extract.trim().replace(/\s+/g," "))]
+    .map(({segment})=>segment.trim()).filter(s=>s.length>=20&&s.length<=320&&/[.!?]["')]*$/.test(s));
+  if(!sentences.length)return null;
+  return {text:sentences[0],detail:sentences[1],label:"Wikipedia",url:page.fullurl,excerpt:true};
+}
+
 async function onlineAnswer(question, relation, signal) {
-  if (!relation) return encyclopediaAnswer(question, null, signal);
+  if (!relation) {
+    const topic=encyclopediaTopic(question);
+    if (topic) {
+      try { const exact=await exactWikipediaTopic(topic,signal); if(exact)return exact; }
+      catch { signal.throwIfAborted(); }
+    }
+    return encyclopediaAnswer(question, null, signal);
+  }
 
   const requests = new AbortController();
   const requestSignal = AbortSignal.any([signal, requests.signal]);
@@ -354,13 +399,31 @@ async function onlineAnswer(question, relation, signal) {
   }
 }
 
+export function quickAnswer(question) {
+  const calculation = practicalAnswer(question) ?? mathAnswer(question);
+  if (calculation) return calculation;
+  for (const variant of questionVariants(question)) {
+    const direct = practicalAnswer(variant) ?? mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
+    if (direct) return direct;
+  }
+  const choices = String(question ?? "").match(/^(.+?)[?:]\s*(.{1,180})$/);
+  if (!choices) return null;
+  const options = choices[2].replace(/[.!?]+$/, "").split(/\s+or\s+|,\s*/i).filter(Boolean);
+  if (options.length < 2 || options.length > 5) return null;
+  const normalizeOption = value => plain(value).replace(/^(?:a|b|c|d|e) (?=.)/, "").replace(/^the /, "");
+  for (const variant of questionVariants(choices[1])) {
+    const direct = practicalAnswer(variant) ?? mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
+    const answerKey = direct && plain(direct.term ?? direct.text).replace(/^the /, "");
+    if (answerKey && options.filter(option => normalizeOption(option) === answerKey).length === 1) return direct;
+  }
+  return null;
+}
+
 export async function answerQuestion(question, { online, signal = new AbortController().signal, database }) {
   const variants = questionVariants(question);
   if (!variants.length || signal.aborted) return null;
-  for (const variant of variants) {
-    const direct = offlineAnswer(plain(variant)) ?? answerClue(variant);
-    if (direct) return direct;
-  }
+  const quick = quickAnswer(question);
+  if (quick) return quick;
 
   const canonical = variants[0].replace(/[?!.]+$/, "") + "?";
   const key = plain(canonical);
@@ -368,6 +431,11 @@ export async function answerQuestion(question, { online, signal = new AbortContr
   let local;
   try { local = await database?.lookup(canonical, relation, signal); }
   catch { signal.throwIfAborted(); }
+  if (local?.excerpt && /^(?:when|(?:in )?what year|(?:on )?what date|what day)\b/i.test(canonical)) {
+    let title = "";
+    try { title = decodeURIComponent(new URL(local.url).pathname.split("/").pop()); } catch {}
+    if (!eventEvidence(canonical, title, local.text)) local = null;
+  }
   // Prefer actual facts. An article excerpt is context, not necessarily a direct answer.
   if (local && (!local.excerpt || !online)) return local;
   if (!online || signal.aborted) return local ?? null;

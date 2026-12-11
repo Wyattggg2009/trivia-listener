@@ -3,108 +3,133 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A hands-free trivia listener that speaks answers and saves separate audio clips.">
-  <meta name="theme-color" content="#f6f5fa">
-  <title>Trivia Listener</title>
+  <meta name="description" content="A browser-based trivia studio for asking, listening, and practicing.">
+  <meta name="theme-color" content="#101b27">
+  <title>Trivia Listener • Goldtide</title>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header class="top">
-    <div class="shell top-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-        Trivia Listener
-      </div>
-      <button type="button" class="button button-outline" id="test-audio">Test earbud audio</button>
-    </div>
-  </header>
-
+  <a class="skip" href="#typed-question">Skip to question</a>
+  <header class="masthead"><div class="shell mast-inner">
+    <a class="brand" href="./"><span class="mark" aria-hidden="true">▥</span><span>Trivia Listener<small>GOLDTIDE / 14</small></span></a>
+    <button type="button" class="button secondary" id="test-audio">Test earbud audio</button>
+  </div></header>
   <main class="shell">
     <section class="intro">
-      <h1>Hands-free trivia</h1>
-      <p>Listen for a question, hear the answer, then keep listening.</p>
+      <p class="eyebrow"><i></i> THE TRIVIA STUDIO</p>
+      <h1>Ready when<br class="small-only"> <em>you are.</em></h1>
+      <p>Say or type a trivia question or a calculation. Get a short answer, with a source when available.</p>
+      <nav aria-label="Quick links"><a href="#practice">Practice round ↓</a><a href="#knowledge-library">Encyclopedia ↓</a><a href="#settings">Voice &amp; privacy ↓</a></nav>
     </section>
 
     <div class="dashboard">
-      <section class="listener card" aria-labelledby="listener-title" data-phase="idle">
-        <div class="listener-top">
-          <h2 id="listener-title">Microphone</h2>
-          <span class="pill"><i aria-hidden="true"></i><span id="mic-status" role="status">Mic off</span></span>
-        </div>
-        <div class="mic-input" id="mic-input">
-          <label for="microphone">Input device</label>
-          <div class="mic-input-row">
-            <select id="microphone">
-              <option value="">Default microphone</option>
-            </select>
-            <button type="button" class="button button-detect" id="find-mics">Find microphones</button>
+      <div class="solo">
+        <section class="listener card" aria-labelledby="listener-title" data-phase="idle">
+          <div class="card-header"><div><p class="eyebrow">01 / INPUT</p><h2 id="listener-title">Listen live</h2></div>
+            <span class="pill"><i aria-hidden="true"></i><span id="mic-status" role="status">Mic off</span></span></div>
+          <div class="waveform" id="waveform" aria-hidden="true"></div>
+          <p id="status-detail" class="status-detail" aria-live="polite">The microphone is off. Start when you’re ready.</p>
+          <div class="mic-actions">
+            <button type="button" class="button primary" id="start"><span aria-hidden="true">●</span> Start listening</button>
+            <button type="button" class="button danger" id="stop" hidden>■ Stop listening</button>
+            <span class="timer" id="timer" hidden>0:00</span>
           </div>
-        </div>
-        <div class="waveform" id="waveform" aria-hidden="true"></div>
-        <p id="status-detail" class="status-detail" aria-live="polite">Connect your earbuds and select them as your audio output.</p>
-        <div class="mic-actions">
-          <button type="button" class="button button-primary" id="start"><span class="record-dot" aria-hidden="true"></span>Start listening</button>
-          <button type="button" class="button button-stop" id="stop" hidden><span class="stop-square" aria-hidden="true"></span>Stop listening</button>
-          <span class="timer" id="timer" hidden>0:00</span>
-        </div>
-      </section>
+          <p class="fine">Ask for permission before listening to or recording others. Use only where outside help is allowed.</p>
+          <details class="device"><summary>Microphone &amp; clips</summary>
+            <div id="mic-input"><label for="microphone">Input device</label>
+              <div class="input-row"><select id="microphone"><option value="">Default microphone</option></select>
+              <button type="button" class="button secondary" id="find-mics">Find mics</button></div>
+            </div>
+            <label class="toggle"><input type="checkbox" id="record-clips"> Save audio clips for this session</label>
+            <p class="fine">Off by default. Up to 30 recent clips stay in this tab unless you download them.</p>
+          </details>
+        </section>
+      </div>
 
       <section class="answer card" aria-labelledby="answer-title">
-        <div class="answer-top">
-          <h2 id="answer-title">Latest answer</h2>
-          <button type="button" class="text-button" id="replay" hidden>Read again</button>
-        </div>
-        <div class="answer-content" aria-live="polite" aria-atomic="true">
-          <p class="question" id="question" hidden></p>
-          <p class="answer-text empty" id="answer">Ask a trivia question to hear an answer.</p>
-          <a id="source" class="source" target="_blank" rel="noopener noreferrer" hidden></a>
+        <div class="card-header"><div><p class="eyebrow">02 / ANSWER DESK</p><h2 id="answer-title">Ask anything trivia</h2></div>
+          <div class="answer-controls"><button type="button" class="button secondary" id="replay" hidden>Replay answer</button>
+          <button type="button" class="button danger" id="stop-answer-audio" hidden>Stop audio</button></div>
         </div>
         <form id="ask-form">
-          <label for="typed-question">Try a question without the mic</label>
-          <div class="ask-row">
-            <input id="typed-question" type="text" placeholder="What is the largest planet?" maxlength="280" required>
-            <button class="button button-ask" type="submit" id="ask">Ask</button>
+          <label for="typed-question">Type or paste a question</label>
+          <div class="input-row"><input id="typed-question" type="text" placeholder="What’s the largest planet?" maxlength="280" required>
+          <button class="button primary" type="submit" id="ask">Ask</button></div>
+          <div class="samples" aria-label="Sample questions">
+            <button type="button" data-sample="Which planet is the biggest in our solar system?">Space</button>
+            <button type="button" data-sample="Japan’s capital is what?">Geography</button>
+            <button type="button" data-sample="When was the Titanic sink?">History</button>
+            <button type="button" data-sample="What is twenty percent of fifty?">Math</button>
+            <button type="button" data-sample="Convert five miles to kilometers">Convert</button>
           </div>
         </form>
+        <div class="answer-box" aria-live="polite" aria-atomic="true">
+          <span class="answer-kind" id="answer-kind">STANDING BY</span>
+          <p class="question" id="question" hidden></p>
+          <p class="answer-text empty" id="answer">Your answer will show up here.</p>
+          <p id="answer-spelling" class="answer-spelling" hidden></p>
+          <p id="answer-detail" class="answer-detail" hidden></p>
+          <a id="source" class="source" target="_blank" rel="noopener noreferrer" hidden></a>
+        </div>
+        <div class="actions">
+          <button type="button" class="button secondary" id="edit-question" hidden>Edit question</button>
+          <button type="button" class="button secondary" id="spell-only" hidden>Spell only</button>
+          <button type="button" class="button secondary" id="copy-answer" hidden>Copy answer</button>
+        </div>
+        <p class="fine" id="copy-status" role="status"></p>
       </section>
     </div>
 
-    <section class="recordings card" aria-labelledby="recordings-title">
-      <div class="section-top">
-        <div>
-          <h2 id="recordings-title">Recordings</h2>
-          <p>Download any clips you want to keep before closing this tab.</p>
-        </div>
-        <button type="button" class="text-button" id="clear" hidden>Clear clips</button>
-      </div>
-      <p class="recordings-empty" id="no-clips">Your completed clips will appear here.</p>
-      <ol id="clips" class="clips" aria-label="Audio clips"></ol>
+    <section class="practice card" id="practice" aria-labelledby="practice-title">
+      <div class="card-header"><div><p class="eyebrow">03 / WARM-UP</p><h2 id="practice-title">Practice round</h2></div><span id="practice-score" class="pill">0 correct · 0 tried</span></div>
+      <p class="fine">Try the question yourself first. No microphone or internet needed.</p>
+      <p class="practice-question" id="practice-question"></p>
+      <p class="practice-answer" id="practice-answer" role="status" hidden></p>
+      <div class="actions"><button class="button primary" id="practice-reveal" type="button">Reveal answer</button>
+      <button class="button secondary" id="practice-right" type="button" hidden>Got it</button>
+      <button class="button secondary" id="practice-miss" type="button" hidden>Missed it</button>
+      <button class="button secondary" id="practice-next" type="button">Skip</button></div>
     </section>
+    <details class="card drawer" id="history"><summary><strong>Answer history</strong><span id="history-count">0 questions</span></summary>
+      <p class="fine">History clears when this tab closes.</p>
+      <ol id="history-list" class="history-list"></ol>
+      <button type="button" class="button secondary" id="clear-history" hidden>Clear history</button>
+    </details>
+    <details class="card drawer" id="recordings"><summary><strong>Recordings</strong><span id="clip-count">0 clips</span></summary>
+      <p class="fine">Download any clips you want to keep before closing the tab.</p>
+      <p class="fine" id="no-clips">No saved clips. Turn on “Save audio clips” before starting.</p>
+      <ol id="clips" class="clips" aria-label="Audio clips"></ol>
+      <button type="button" class="button secondary" id="clear" hidden>Clear clips</button>
+    </details>
 
-    <details class="settings">
-      <summary>Voice and privacy settings</summary>
+    <details class="card drawer settings" id="settings">
+      <summary><strong>Voice &amp; privacy</strong><span>Controls</span></summary>
       <div class="settings-content">
-        <label><input type="checkbox" id="local-voice"> Recognize speech on this device</label>
-        <p>Requires a supported Chrome version and an English language pack. When off, your browser may send microphone audio to its speech service.</p>
-        <label><input type="checkbox" id="narrator-mode"> Fourth-wall narrator mode</label>
-        <p>Optional original dry commentary after answers. Leave off for the fastest response.</p>
-        <label><input type="checkbox" id="ai-fallback" disabled> Use on-device AI when sources cannot answer</label>
+        <label class="toggle"><input type="checkbox" id="speak-answers" checked> Read answers aloud automatically</label>
+        <label class="toggle"><input type="checkbox" id="spell-answers" checked> Spell short answers after saying them</label>
+        <p>Works for names, terms, and numbers. Long explanations and unverified guesses aren’t spelled out.</p>
+        <label class="toggle"><input type="checkbox" id="local-voice"> Recognize speech on this device</label>
+        <p>Needs a supported Chrome version and English speech pack. Otherwise, your browser may send audio to its speech service.</p>
+        <label class="toggle"><input type="checkbox" id="narrator-mode"> Dry-humor narrator</label>
+        <p>Optional commentary after answers. Leave off for the quickest response.</p>
+        <label class="toggle"><input type="checkbox" id="ai-fallback" disabled> Try on-device AI when sources don’t answer</label>
         <p id="ai-status" role="status">Checking browser AI availability…</p>
-        <label><input type="checkbox" id="online" checked> Look up questions online</label>
-        <p>When the database has no match, this sends the question or search terms to Wikipedia or Wikidata. The Python server receives detected questions only if its knowledge API is connected. The browser database searches locally. Recorded clips stay in this tab.</p>
+        <label class="toggle"><input type="checkbox" id="online"> Search the full English Wikipedia and Wikidata</label>
+        <p>Off by default. Turning it on can send question text to Wikipedia or Wikidata. The optional Python server receives lookup text if connected; the browser database searches on-device.</p>
       </div>
     </details>
-    <footer>
-      <p>Keep this page open while listening. On supported browsers, the app asks the device to keep the screen awake during a listening session. Only record with everyone’s knowledge and consent.</p>
+    <section class="card knowledge-panel" id="knowledge-library" aria-labelledby="knowledge-title">
+      <p class="eyebrow">KNOWLEDGE / OFFLINE</p><h2 id="knowledge-title">Encyclopedia</h2>
+      <p class="fine">Use offline for privacy, or turn on Wikipedia and Wikidata in Voice &amp; privacy for the widest coverage. Neither offline edition downloads until you choose it.</p>
       <p id="knowledge-status" role="status" aria-live="polite">Checking the knowledge database…</p>
-      <button type="button" class="button button-outline" id="load-snapshot" hidden>Load full browser knowledge</button>
-      <button type="button" class="button button-outline" id="close-snapshot" hidden>Unload database</button>
-      <p class="knowledge" id="knowledge" hidden>
-        <a href="knowledge.sqlite" download>Download knowledge database</a>
-        <span id="knowledge-count"></span>
-      </p>
-    </footer>
+      <div class="actions"><button type="button" class="button secondary" id="load-snapshot" hidden>Load standard encyclopedia (100,000 topics · 26 MB)</button>
+      <button type="button" class="button secondary" id="load-expanded" hidden>Load expanded encyclopedia</button>
+      <button type="button" class="button secondary" id="close-snapshot" hidden>Unload database</button></div>
+      <p class="fine" id="knowledge" hidden><span id="knowledge-count"></span> <a href="knowledge.sqlite" download>Download knowledge database</a></p>
+      <p id="knowledge-attribution" class="fine" hidden><a href="data/README.md" target="_blank" rel="noopener">Knowledge sources and licenses</a></p>
+    </section>
+    <footer><span>Trivia Listener · Goldtide / 14</span><span>Keep this tab open for live listening.</span></footer>
   </main>
 </body>
 </html>

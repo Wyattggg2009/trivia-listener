@@ -10,7 +10,7 @@ try {
     await new Promise(r=>setTimeout(r,200));
   }
   assert.ok(ready,"Static server started");
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true, executablePath: process.env.CHROMIUM_PATH || undefined});
   const page=await browser.newPage();
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));

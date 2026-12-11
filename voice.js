@@ -6,6 +6,13 @@ export const audioAvailable = Boolean(localSpeech || nativeSpeech);
 let context;
 let worker;
 let nextRequest = 0;
+const cache = new Map();
+function remember(text, audio) {
+  if (!audio || audio.samples.length > 520000) return audio;
+  if (cache.size >= 8 && !cache.has(text)) cache.delete(cache.keys().next().value);
+  cache.set(text, audio);
+  return audio;
+}
 
 export function prepareVoice() {
   if (!localSpeech || worker) return;
@@ -31,6 +38,8 @@ export function unlockAudio() {
 }
 
 function synthesize(text, signal) {
+  if (signal.aborted) return Promise.resolve(null);
+  if (cache.has(text)) return Promise.resolve(cache.get(text));
   prepareVoice();
   if (!worker || signal.aborted) return Promise.resolve(null);
   const voiceWorker = worker;
@@ -45,7 +54,7 @@ function synthesize(text, signal) {
       resolve(result);
     }
     function receive({ data }) {
-      if (data.id === id) finish(data.samples?.length ? data : null);
+      if (data.id === id) finish(data.samples?.length ? remember(text, data) : null);
     }
     function failed() {
       finish(null);
@@ -96,7 +105,7 @@ function playNative(text, signal) {
     if (voice) utterance.voice = voice;
     let began = false;
     const startTimeout = setTimeout(cancel, 650);
-    const endTimeout = setTimeout(cancel, Math.min(18000, 1400 + text.length * 64));
+    const endTimeout = setTimeout(cancel, Math.min(26000, 2000 + text.length * (/^Spelled:/.test(text) ? 125 : 70)));
     function finish(played) {
       clearTimeout(startTimeout);
       clearTimeout(endTimeout);
@@ -119,10 +128,14 @@ function playNative(text, signal) {
   });
 }
 
-export async function playVoice(text, signal) {
+export function warmSpeech(text, signal) {
+  return context ? synthesize(text, signal) : Promise.resolve(null);
+}
+
+export async function playVoice(text, signal, prepared) {
   if (context && !signal.aborted) {
     if (context.state !== "running") void context.resume().catch(() => {});
-    const audio = await synthesize(text, signal);
+    const audio = await (prepared ?? synthesize(text, signal));
     if (audio && !signal.aborted) {
       try {
         if (await playSamples(audio, signal)) return true;

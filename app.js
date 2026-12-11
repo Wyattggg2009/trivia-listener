@@ -3,8 +3,9 @@ import { createBrowserSnapshot } from "./browser-snapshot.js";
 import { localAIAvailability, answerWithLocalAI } from "./local-ai.js";
 import { answerQuestion } from "./facts.js";
 import { openKnowledgeDatabase } from "./knowledge-client.js";
-import { scanTranscript, normalizeQuestion } from "./speech.js";
-import { audioAvailable, playVoice, prepareVoice, unlockAudio } from "./voice.js";
+import { heardReplay, resolveTranscript, normalizeQuestion } from "./speech.js";
+import { spellingFor } from "./answer-audio.js";
+import { audioAvailable, playVoice, prepareVoice, unlockAudio, warmSpeech } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -46,6 +47,90 @@ const savedClips = new Map();
 let clipNumber = 0;
 let narrationCount = 0;
 let deviceRefresh = 0;
+let clipBytes = 0;
+let lostClips = 0;
+const maxClipBytes = 32 * 1024 * 1024;
+const maxClipMs = 10 * 60 * 1000;
+const history = [];
+const edit = $("edit-question");
+const copy = $("copy-answer");
+const samples = [...document.querySelectorAll("[data-sample]")];
+const recording = $("record-clips");
+const readAloud = $("speak-answers");
+const spellAnswers = $("spell-answers");
+const spellOnly = $("spell-only");
+const stopAudio = $("stop-answer-audio");
+
+function renderHistory() {
+  $("history-count").textContent = `${history.length} ${history.length === 1 ? "question" : "questions"}`;
+  $("clear-history").hidden = !history.length;
+  $("history-list").replaceChildren(...history.map(({question, text, kind}) => {
+    const li = document.createElement("li");
+    const topic = document.createElement("strong");
+    const answer = document.createElement("p");
+    const type = document.createElement("small");
+    topic.textContent = question;
+    answer.textContent = text;
+    type.textContent = kind;
+    li.append(topic, answer, type);
+    return li;
+  }));
+}
+
+edit.addEventListener("click", () => {
+  ui.typed.value = ui.question.textContent.replace(/^You asked: /, "");
+  ui.typed.focus();
+  ui.typed.select();
+});
+copy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(ui.answer.textContent);
+    $("copy-status").textContent = "Copied.";
+  } catch { $("copy-status").textContent = "Clipboard unavailable. You can select and copy the answer."; }
+});
+$("clear-history").addEventListener("click", () => {
+  history.length = 0;
+  renderHistory();
+});
+for (const sample of samples) sample.addEventListener("click", () => {
+  ui.typed.value = sample.dataset.sample;
+  ui.typed.focus();
+});
+
+const deck = [
+  ["What is the largest planet in our solar system?", "Jupiter."],
+  ["Who painted the Mona Lisa?", "Leonardo da Vinci."],
+  ["What is the chemical symbol for gold?", "Au."],
+  ["What is the capital of Japan?", "Tokyo."],
+  ["How many sides does an octagon have?", "Eight."],
+  ["Which planet is known as the Red Planet?", "Mars."],
+  ["Which ocean is the largest?", "The Pacific Ocean."],
+  ["Who first walked on the Moon?", "Neil Armstrong."],
+  ["What gas do plants take in for photosynthesis?", "Carbon dioxide."],
+  ["What is the largest mammal?", "The blue whale."],
+];
+let practiceIndex = 0, correct = 0, tried = 0;
+function renderPractice(revealed = false) {
+  const [question, answer] = deck[practiceIndex];
+  $("practice-question").textContent = question;
+  $("practice-answer").hidden = !revealed;
+  $("practice-answer").textContent = revealed ? answer : "";
+  $("practice-reveal").hidden = revealed;
+  $("practice-right").hidden = !revealed;
+  $("practice-miss").hidden = !revealed;
+  $("practice-next").textContent = revealed ? "Skip scoring" : "Skip";
+  $("practice-score").textContent = `${correct} correct · ${tried} tried`;
+}
+function nextPractice() {
+  practiceIndex = (practiceIndex + 1) % deck.length;
+  renderPractice();
+  $("practice-reveal").focus();
+}
+$("practice-reveal").addEventListener("click", () => { renderPractice(true); $("practice-right").focus(); });
+$("practice-right").addEventListener("click", () => { correct++; tried++; nextPractice(); });
+$("practice-miss").addEventListener("click", () => { tried++; nextPractice(); });
+$("practice-next").addEventListener("click", nextPractice);
+renderPractice();
 
 const shape = [6, 17, 9, 25, 40, 22, 47, 30, 62, 80, 43, 26, 60, 88, 53, 95, 68, 31, 56, 76, 43, 59, 82, 54, 27, 48, 64, 31, 18, 39, 27, 13, 22, 8, 15, 6];
 const bars = shape.map((level) => {
@@ -69,10 +154,15 @@ function phase(name, label, detail) {
   ui.microphone.disabled = busy;
   ui.findMics.disabled = busy;
   ui.test.disabled = busy || !audioAvailable;
-  ui.replay.disabled = busy || !audioAvailable;
+  ui.replay.disabled = (busy && name !== "listening") || !audioAvailable;
+  spellOnly.disabled = ui.replay.disabled;
+  stopAudio.hidden = name !== "speaking";
   ui.local.disabled = busy;
   ui.typed.disabled = busy;
   ui.ask.disabled = busy;
+  edit.disabled = busy;
+  recording.disabled = busy;
+  samples.forEach(button => { button.disabled = busy; });
   if (name !== "listening") {
     bars.forEach((bar, index) => bar.style.setProperty("--level", shape[index] / 100));
   }
@@ -134,6 +224,16 @@ function elapsed(ms) {
 function addClip(segment) {
   const blob = new Blob(segment.chunks, { type: segment.recorder.mimeType || segment.chunks[0]?.type });
   if (!blob.size) return;
+  while (savedClips.size && (clipBytes + blob.size > maxClipBytes || savedClips.size >= 30)) {
+    const number = Math.min(...savedClips.keys());
+    const older = savedClips.get(number);
+    older.row.querySelector("audio").pause();
+    URL.revokeObjectURL(older.url);
+    older.row.remove();
+    savedClips.delete(number);
+    clipBytes -= older.size;
+    lostClips++;
+  }
   const suffix = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
   const url = URL.createObjectURL(blob);
   const row = document.createElement("li");
@@ -160,7 +260,9 @@ function addClip(segment) {
   const older = [...savedClips.entries()].sort(([a], [b]) => b - a)
     .find(([number]) => number < segment.number);
   ui.clips.insertBefore(row, older?.[1].row ?? null);
-  savedClips.set(segment.number, { row, url });
+  savedClips.set(segment.number, { row, url, size: blob.size });
+  clipBytes += blob.size;
+  $("clip-count").textContent = `${savedClips.size} saved${lostClips ? " · oldest removed" : ""}`;
   ui.noClips.hidden = true;
   ui.clear.hidden = false;
 }
@@ -184,7 +286,8 @@ function closeSegment(session, question = "") {
   segment.duration = performance.now() - segment.startedAt;
   cancelAnimationFrame(segment.frame);
   stopRecognition(segment);
-  if (segment.recorder.state !== "inactive") segment.recorder.stop();
+  clearTimeout(segment.recordLimit);
+  if (segment.recorder && segment.recorder.state !== "inactive") segment.recorder.stop();
   session.track.enabled = false;
 }
 
@@ -206,7 +309,7 @@ async function keepScreenAwake(session) {
   finally { session.wakePending = false; }
 }
 
-function stopListening(detail = "Listening stopped. Your clips are below.") {
+function stopListening(detail = "Listening stopped. The microphone is off.") {
   const session = state.session;
   if (!session) return;
   state.session = null;
@@ -225,20 +328,38 @@ function stopListening(detail = "Listening stopped. Your clips are below.") {
   ui.start.focus();
 }
 
-async function speak(text) {
+async function speak(text, spelling = null, aside = "") {
   const playback = new AbortController();
   state.speech = playback;
+  const signal = playback.signal;
   try {
-    return await playVoice(text, playback.signal);
+    // Queue the opening answer first. Prepare the spelling while the answer plays.
+    const first = playVoice(text, signal);
+    const next = spelling ? warmSpeech(spelling, signal) : null;
+    const played = await first;
+    if (spelling && !signal.aborted) {
+      ui.status.textContent = "Spelling answer";
+      await playVoice(spelling, signal, next);
+    }
+    if (aside && !signal.aborted) await playVoice(aside, signal);
+    return { played, skipped: signal.aborted };
   } catch {
-    return false;
+    return { played: false, skipped: signal.aborted };
   } finally {
     if (state.speech === playback) state.speech = null;
   }
 }
 
+stopAudio.addEventListener("click", () => state.speech?.abort());
+
 function showAnswer(question, result) {
-  ui.question.textContent = question;
+  $("copy-status").textContent = "";
+  $("answer-kind").textContent = !result ? "SEARCHING"
+    : result.excerpt ? "SOURCE CONTEXT · NOT VERIFIED"
+    : result.kind ?? (result.label === "Calculator" ? "CALCULATED ON THIS DEVICE" : result.label ? "DIRECT MATCH" : "NO VERIFIED ANSWER");
+  copy.hidden = !result?.spoken;
+  edit.hidden = !result;
+  ui.question.textContent = `You asked: ${question.replace(/^You asked: /, "")}`;
   ui.question.hidden = false;
   ui.answer.textContent = result?.text ?? "Looking up the answer…";
   ui.answer.classList.toggle("empty", !result);
@@ -249,8 +370,14 @@ function showAnswer(question, result) {
   } else {
     ui.source.removeAttribute("href");
   }
+  const spelling = spellingFor(result);
+  $("answer-spelling").hidden = !spelling;
+  $("answer-spelling").textContent = spelling ? "Spelling: " + spelling.shown : "";
+  $("answer-detail").hidden = !result?.detail;
+  $("answer-detail").textContent = result?.detail ?? "";
   ui.replay.hidden = !result?.spoken;
-  state.latest = result?.spoken ?? null;
+  spellOnly.hidden = !spelling;
+  state.latest = result?.spoken ? { result, spelling } : null;
 }
 
 async function respond(question, session = null) {
@@ -258,7 +385,7 @@ async function respond(question, session = null) {
   const controller = new AbortController();
   state.lookup = controller;
   const searchTimeout = new AbortController();
-  const timeout = setTimeout(() => searchTimeout.abort(), 9000);
+  const timeout = setTimeout(() => searchTimeout.abort(), 5400);
   const searchSignal = AbortSignal.any([controller.signal, searchTimeout.signal]);
   phase("thinking", "Finding answer", session ? "The mic is paused while the answer loads." : "Looking up your typed question.");
   showAnswer(question);
@@ -276,24 +403,35 @@ async function respond(question, session = null) {
   if (!result && ui.ai.checked && !controller.signal.aborted) {
     ui.detail.textContent = "Trying the on-device AI model. Its answer may be wrong.";
     const aiSignal = AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]);
-    result = await answerWithLocalAI(question, { signal: aiSignal });
+    const guess = await answerWithLocalAI(question, { signal: aiSignal });
+    if (guess) result = { ...guess, kind: "ON-DEVICE AI · UNVERIFIED" };
   }
   result ??= { text: failed ? (searchTimeout.signal.aborted ? "Search timed out. Try repeating the question." : "Search unavailable. Check your connection or try rephrasing.") : online ? "No reliable match. Try repeating the question with the subject or another clue." : "No match in the available offline facts. Enable online lookup for more coverage.", spoken: "No reliable match. Please rephrase." };
   if (state.lookup !== controller) return;
-  result.spoken ??= result.text;
+  result = { ...result, spoken: result.spoken ?? result.text };
   if (result.excerpt) {
     result = { ...result, text: `Source context (not a confirmed short answer): ${result.text}`, spoken: `Possible answer context: ${result.spoken}` };
   }
   showAnswer(question, result);
+  history.unshift({question, text: result.text, kind: $("answer-kind").textContent});
+  if (history.length > 24) history.pop();
+  renderHistory();
+  if (!readAloud.checked) {
+    state.lookup = null;
+    if (session) startSegment(session, "Answer on screen. Listening for the next question.");
+    else idle("Answer on screen. Automatic audio is off.");
+    return;
+  }
   phase("speaking", "Reading answer", session ? "The mic stays paused while the answer plays." : "Playing through your device’s selected audio output.");
-  const played = await speak(ui.narrator.checked ? narrateAnswer(result, narrationCount++) : result.spoken);
-  if (session && played) await new Promise((resolve) => setTimeout(resolve, 70));
+  const aside = ui.narrator.checked ? narrateAnswer({ ...result, spoken: "" }, narrationCount++).trim() : "";
+  const { played, skipped } = await speak(result.spoken, spellAnswers.checked ? state.latest?.spelling?.spoken : null, aside);
+  if (session && (played || skipped)) await new Promise(resolve => setTimeout(resolve, 80));
   if (state.lookup !== controller) return;
   state.lookup = null;
   if (session) {
-    startSegment(session, played ? "" : "Listening again. Audio playback failed. Check your device’s voice and audio settings.");
+    startSegment(session, played || skipped ? "" : "Listening again. Audio playback failed. Check your device’s voice and audio settings.");
   } else {
-    idle(played ? defaultDetail : "Audio playback failed. The answer is on screen.");
+    idle(skipped ? "Playback stopped. The answer is on screen." : played ? defaultDetail : "Audio playback failed. The answer is on screen.");
   }
 }
 
@@ -332,6 +470,7 @@ function recognize(session, segment) {
   recognizer.lang = locale;
   recognizer.continuous = true;
   recognizer.interimResults = false;
+  recognizer.maxAlternatives = 3;
   if ("processLocally" in recognizer) recognizer.processLocally = session.local;
 
   function reconnect(interrupted = false) {
@@ -342,8 +481,8 @@ function recognize(session, segment) {
     if (interrupted || segment.retryCount > 1) {
       ui.status.textContent = "Reconnecting";
       ui.detail.textContent = segment.retryCount >= 4 && !session.local
-        ? "Still recording and retrying. If it keeps dropping, try on-device recognition in Chrome."
-        : "Still recording. Retrying question detection…";
+        ? "Still retrying. If it keeps dropping, try on-device recognition in Chrome."
+        : "Retrying question detection…";
     }
     const delay = segment.retryCount ? Math.min(4800, 150 * 2 ** (segment.retryCount - 1)) : 65;
     segment.retry = setTimeout(() => {
@@ -365,13 +504,18 @@ function recognize(session, segment) {
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index];
       if (!result.isFinal) continue;
-      const transcript = result[0].transcript;
+      const transcript = result[0]?.transcript;
+      if (heardReplay(transcript)) {
+        if (state.latest) {
+          void replayLatest();
+          return;
+        }
+        continue;
+      }
       const now = performance.now();
       const pending = segment.pending;
-      let match = scanTranscript(transcript);
-      if ((!match || match.fragment) && pending && now - pending.updatedAt < 4500) {
-        match = scanTranscript(`${pending.text} ${transcript}`);
-      }
+      const alternatives = Array.from(result).slice(0, 3);
+      const match = resolveTranscript(alternatives, pending && now - pending.updatedAt < 5200 ? pending.text : "");
       if (match?.question) {
         void respond(match.question, session);
         return;
@@ -421,22 +565,25 @@ function recognize(session, segment) {
 function startSegment(session, detail = "") {
   try {
     session.track.enabled = true;
-    const recorder = new MediaRecorder(session.stream, { audioBitsPerSecond: 32000 });
+    const recorder = session.record ? new MediaRecorder(session.stream, { audioBitsPerSecond: 32000 }) : null;
     const segment = {
-      recorder, number: ++clipNumber, chunks: [], startedAt: performance.now(), duration: 0, retryCount: 0,
-      detail: detail || "Recording and checking for spoken questions.",
+      recorder, number: recorder ? ++clipNumber : 0, chunks: [], startedAt: performance.now(), duration: 0, retryCount: 0,
+      detail: detail || (recorder ? "Recording clips and checking for questions." : "Checking for questions. Audio clips aren’t being saved."),
     };
     session.segment = segment;
-    recorder.ondataavailable = ({ data }) => {
-      if (data.size) segment.chunks.push(data);
-    };
-    recorder.onstop = () => addClip(segment);
-    recorder.onerror = () => {
-      if (session.segment === segment) stopListening("Audio recording failed. Check your microphone and try again.");
-    };
-    recorder.start(1000);
+    if (recorder) {
+      segment.recordLimit = setTimeout(() => stopListening("Clip limit reached. Download your clip before recording again."), maxClipMs);
+      recorder.ondataavailable = ({ data }) => {
+        if (data.size) segment.chunks.push(data);
+      };
+      recorder.onstop = () => addClip(segment);
+      recorder.onerror = () => {
+        if (session.segment === segment) stopListening("Audio recording failed. Check your microphone and try again.");
+      };
+      recorder.start(1000);
+    }
     ui.timer.textContent = "0:00";
-    phase("listening", "Starting detection", "Recording. Starting speech recognition…");
+    phase("listening", "Starting detection", "Starting speech recognition…");
     watchWave(session, segment);
     recognize(session, segment);
   } catch {
@@ -459,12 +606,12 @@ async function prepareLocalVoice(session) {
 
 async function startListening() {
   if (state.phase !== "idle") return;
-  if (!Recognition || !mediaDevices?.getUserMedia || !window.MediaRecorder) {
+  if (!Recognition || !mediaDevices?.getUserMedia || (recording.checked && !window.MediaRecorder)) {
     idle("Microphone listening requires Chrome on a secure page. You can still type questions below.");
     return;
   }
   const deviceId = trackInputAvailable ? ui.microphone.value : "";
-  const session = { local: ui.local.checked, deviceId, useTrack: trackInputAvailable, context: unlockAudio() };
+  const session = { record: recording.checked, local: ui.local.checked, deviceId, useTrack: trackInputAvailable, context: unlockAudio() };
   state.session = session;
   phase("starting", "Starting", "Allow microphone access when your browser asks.");
   ui.stop.focus();
@@ -472,7 +619,7 @@ async function startListening() {
     if (session.local) await prepareLocalVoice(session);
     if (state.session !== session) return;
     ui.detail.textContent = "Allow microphone access when your browser asks.";
-    const audio = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     if (session.deviceId) audio.deviceId = { exact: session.deviceId };
     const stream = await mediaDevices.getUserMedia({ audio });
     if (state.session !== session) {
@@ -530,8 +677,8 @@ if (trackInputAvailable) {
 ui.test.addEventListener("click", async () => {
   unlockAudio();
   phase("speaking", "Testing audio", "Listen for the test message in your earbuds.");
-  const played = await speak("Trivia Listener audio test.");
-  idle(played ? "Test complete. Start listening when you’re ready." : "The test didn’t play. Check your device’s voice and audio settings.");
+  const { played, skipped } = await speak("Trivia Listener audio test.");
+  idle(skipped ? "Audio test stopped." : played ? "Test complete. Start listening when you’re ready." : "The test didn’t play. Check your device’s voice and audio settings.");
   ui.test.focus();
 });
 ui.form.addEventListener("submit", (event) => {
@@ -542,20 +689,39 @@ ui.form.addEventListener("submit", (event) => {
     void respond(typed);
   }
 });
-ui.replay.addEventListener("click", async () => {
-  if (!state.latest || state.phase !== "idle") return;
+async function replayLatest(onlySpelling = false) {
+  if (!state.latest || !["idle", "listening"].includes(state.phase)) return;
+  const { result, spelling } = state.latest;
+  if (onlySpelling && !spelling) return;
+  const session = state.session;
+  if (session) closeSegment(session);
   unlockAudio();
-  phase("speaking", "Reading answer", "Playing through your device’s selected audio output.");
-  const played = await speak(state.latest);
-  idle(played ? defaultDetail : "Audio playback failed. Check your device’s voice and audio settings.");
-  ui.replay.focus();
-});
+  phase("speaking", onlySpelling ? "Spelling answer" : "Replaying answer",
+    session ? "The mic is paused for playback. Listening resumes when audio stops." : "Playing through your selected audio output.");
+  const { played, skipped } = await speak(
+    onlySpelling ? spelling.spoken : result.spoken,
+    !onlySpelling && spellAnswers.checked ? spelling?.spoken : null,
+  );
+  if (session) {
+    if (state.session !== session) return;
+    if (played || skipped) await new Promise(resolve => setTimeout(resolve, 80));
+    if (state.session === session) startSegment(session, "Listening again.");
+  } else {
+    idle(skipped ? "Playback stopped." : played ? defaultDetail : "Audio playback failed. The answer is on screen.");
+  }
+}
+
+ui.replay.addEventListener("click", () => void replayLatest());
+spellOnly.addEventListener("click", () => void replayLatest(true));
 ui.clear.addEventListener("click", () => {
   for (const { url, row } of savedClips.values()) {
     row.querySelector("audio").pause();
     URL.revokeObjectURL(url);
   }
   savedClips.clear();
+  clipBytes = 0;
+  lostClips = 0;
+  $("clip-count").textContent = "0 clips";
   ui.clips.replaceChildren();
   ui.clear.hidden = true;
   ui.noClips.hidden = false;
@@ -573,16 +739,31 @@ localAIAvailability().then((availability) => {
 });
 const formatCount = new Intl.NumberFormat("en-US");
 let snapshotAttempt = 0;
+const expandedButton = $("load-expanded");
+let expandedCatalog = null;
+fetch(new URL("./data/expanded/catalog.json", document.baseURI),{credentials:"same-origin"})
+  .then(r=>r.ok&&r.headers.get("content-type")?.includes("application/json")?r.json():null)
+  .then(m=>{
+    if(!Number.isSafeInteger(m?.topics)||m.topics<=100000||!Number.isSafeInteger(m.compressedBytes))return;
+    expandedCatalog=m;
+    expandedButton.textContent=`Load expanded encyclopedia (${formatCount.format(m.topics)} topics · ${Math.ceil(m.compressedBytes/1e6)} MB)`;
+    if(!ui.loadSnapshot.disabled) expandedButton.hidden=false;
+  }).catch(()=>{});
 function showDatabase(info) {
   ui.knowledgeStatus.textContent = info.mode === "browser"
-    ? "Full SQLite knowledge loaded on this device. Local searches do not send questions to a server."
+    ? `Full SQLite knowledge loaded on this device. ${info.edition === "expanded" ? "Expanded encyclopedia is active." : "Standard encyclopedia is active."}`
     : "Full server knowledge database connected.";
   ui.knowledgeCount.textContent = `${formatCount.format(info.topics)} topics and ${formatCount.format(info.facts)} facts`;
   ui.knowledge.hidden = false;
-  ui.knowledge.querySelector("a").href = info.mode === "browser" ? "data/knowledge.sqlite.gz" : "knowledge.sqlite";
+  const download=ui.knowledge.querySelector("a");
+  download.hidden=info.edition==="expanded";
+  download.href = info.mode === "browser" ? "data/knowledge.sqlite.gz" : "knowledge.sqlite";
+  $("knowledge-attribution").hidden=false;
   ui.knowledge.querySelector("a").textContent = info.mode === "browser" ? "Download compressed knowledge database" : "Download knowledge database";
   ui.loadSnapshot.hidden = true;
   ui.closeSnapshot.hidden = info.mode !== "browser";
+  expandedButton.disabled=false;
+  expandedButton.hidden=!expandedCatalog||info.edition==="expanded";
 }
 function basicMode(message = "Built-in facts and optional web lookup are available. Load the full database to search locally.") {
   ui.knowledgeStatus.textContent = message;
@@ -590,21 +771,30 @@ function basicMode(message = "Built-in facts and optional web lookup are availab
   ui.loadSnapshot.hidden = false;
   ui.loadSnapshot.disabled = false;
   ui.closeSnapshot.hidden = true;
+  expandedButton.disabled = false;
+  expandedButton.hidden = !expandedCatalog;
 }
 database.info.then(info => info ? showDatabase(info) : basicMode());
-ui.loadSnapshot.addEventListener("click", async () => {
+async function loadEncyclopedia(edition) {
   const attempt = ++snapshotAttempt;
+  browserDatabase.close();
   ui.loadSnapshot.disabled = true;
+  expandedButton.disabled=true;
   ui.closeSnapshot.hidden = false;
-  ui.knowledgeStatus.textContent = "Downloading and opening the full knowledge database. You can still ask questions.";
-  const info = await browserDatabase.open();
+  ui.knowledge.hidden = true;
+  ui.knowledgeStatus.textContent = edition==="expanded"
+    ? "Downloading the expanded encyclopedia. Keep this tab open; you can still ask questions."
+    : "Downloading the standard encyclopedia. You can still ask questions.";
+  const info = await browserDatabase.open(edition);
   if (attempt !== snapshotAttempt) return;
   if (info) showDatabase(info);
-  else basicMode("Full database could not load. Use the prepared static build and check device memory or connection.");
-});
+  else basicMode("The encyclopedia couldn’t open. Try the standard edition or check your connection and device memory.");
+}
+ui.loadSnapshot.addEventListener("click",()=>void loadEncyclopedia("standard"));
+expandedButton.addEventListener("click",()=>void loadEncyclopedia("expanded"));
 ui.closeSnapshot.addEventListener("click", () => {
   snapshotAttempt++;
   browserDatabase.close();
   basicMode("Database unloaded. Built-in and web answers are still available.");
 });
-window.addEventListener("pagehide", event => { if (!event.persisted) browserDatabase.close(); });
+window.addEventListener("pagehide", event => { if (state.session) stopListening(); if (!event.persisted) browserDatabase.close(); });

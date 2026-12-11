@@ -77,6 +77,10 @@ export function lookupSnapshot(rows, question, relation = {}) {
     }
   }
   if (!best) return null;
+  if (definition && exact) {
+    const more=sentences(exact.summary).find(line=>line!==best.text&&line.length>=45&&line.length<=300&&/[.!?]$/.test(line));
+    if(more) best.detail=more;
+  }
   const {score,...result}=best;
   return result;
 }

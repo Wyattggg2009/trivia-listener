@@ -28,3 +28,20 @@ python3 -m scripts.build_knowledge \
 ```
 
 The builder needs the Simple English Wikipedia XML dump and Wikidata Query Service JSON responses with the variables `item`, `itemLabel`, `prop`, `value`, and `valueLabel`. Query each category using the desired Wikidata item type and property. Use the Wikidata label service with English labels. The bundled snapshot used sovereign states (`Q3624078`) for capitals (`P36`), official languages (`P37`), and currencies (`P38`). It also used bounded samples of cities (`Q515`, `P17`), films (`Q11424`, `P57`), and novels (`Q8261`, `P50`). The snapshot dates reflect downloaded data and counts can change on rebuild.
+
+## Expanded browser edition
+
+The optional expanded edition includes short leads from main-namespace Simple English Wikipedia topics in the same source dump, without the standard edition's 100,000-topic cap. Redirects point to indexed topics. Disambiguation pages, pages without a usable lead, and list-style indexes are omitted. This is an encyclopedia index with article introductions, not a full-text mirror. Article links retain revision IDs; excerpts remain licensed under CC BY-SA 4.0. It carries the same CC0 Wikidata fact rows as the standard edition. The download happens only if selected; the reader keeps one edition open at a time.
+
+After getting the source dump and installing the parser, build and package an expanded edition:
+
+```sh
+python3 -m scripts.build_knowledge \
+  --wikipedia-dump simplewiki-latest-pages-articles.xml.bz2 \
+  --reuse-facts data/knowledge.sqlite.gz --snapshot YYYY-MM-DD \
+  --limit 1000000 --summary-limit 460 --output /tmp/encyclopedia.sqlite.gz
+python3 scripts/pack_encyclopedia.py /tmp/encyclopedia.sqlite.gz data/expanded
+python3 scripts/build_browser.py
+```
+
+The manifest reports the exact snapshot date, topic count, and download size. The *.part files are sequential pieces of the same gzip stream. Online mode is separate and searches the complete live English Wikipedia index or Wikidata for individual questions.
