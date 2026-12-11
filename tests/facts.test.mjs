@@ -119,3 +119,33 @@ test("a database answer can resolve a question with online lookup disabled", asy
   }), response);
   assert.equal(calls, 1);
 });
+
+test("full natural-language clue questions still answer offline", async () => {
+  const cases = [
+    ["What number do the pockets on a roulette wheel go up to?", /^36\./],
+    ["When doves are used as a symbol of peace, what are they usually holding in their beak?", /^An olive branch\./],
+  ];
+  for (const [question, expected] of cases) {
+    assert.match((await answerQuestion(question, { online: false }))?.text ?? "", expected, question);
+  }
+  assert.equal(await answerQuestion("What are doves holding in their beaks in this photograph?", { online: false }), null);
+});
+
+test("studio handles spoken-style, options, reverse clues, and true/false without guessing unrelated questions", async () => {
+  const cases = [
+    ["Pride and Prejudice was written by whom?", "Jane Austen."],
+    ["I wonder in which country is Machu Picchu located?", "Peru."],
+    ["Which ocean is the largest?", "The Pacific Ocean."],
+    ["What is the capital of Japan: Osaka or Tokyo?", "Tokyo."],
+    ["Which city is the capital of Japan Osaka or Tokyo?", "Tokyo."],
+    ["True or false: Venus is closest planet to the Sun.", "No. Mercury is closest to the Sun."],
+    ["True or false: Saturn is the smallest planet?", null],
+    ["Which organ pumps blood around the body?", "The heart."],
+    ["Who did not coin the phrase fifteen minutes of fame?", null],
+    ["Mona Lisa was painted by who?", "Leonardo da Vinci."],
+  ];
+  for (const [question, expected] of cases) {
+    const result = await answerQuestion(question, { online: false });
+    assert.equal(result?.text ?? null, expected, question);
+  }
+});

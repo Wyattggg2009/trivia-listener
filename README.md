@@ -1,6 +1,6 @@
 # Trivia Listener
 
-Trivia Listener detects spoken English trivia questions, ends the current audio clip, reads a short answer aloud, and starts a new clip.
+Trivia Listener Studio detects spoken English trivia questions, pauses while it answers, then listens again. It also takes typed questions and has a microphone-free practice round. The Studio is built by Goldtide / 14.
 
 ## Run it on your computer
 
@@ -22,10 +22,10 @@ Microphone permission and speech recognition depend on the browser and device po
 
 1. Connect your earbuds and select them in your device’s audio settings. Use **Test earbud audio** to check that the sound reaches them.
 2. In Chrome 135 or newer on a computer, click **Find microphones** and allow microphone access. Choose the input device you want to use. Browsers without audio-track recognition use their default microphone.
-3. Click **Start listening**. Ask a question such as “What is the largest planet?” and pause at the end. The app uses the same microphone again after reading the answer.
-4. Use **Stop listening** to end the session or change microphones. Play or download each completed clip from **Recordings** before closing or refreshing the tab.
+3. Click **Start listening** and allow microphone access. Ask a question and pause at the end. The app resumes listening after each answer. If it heard you wrong, stop listening, choose **Edit question**, and correct the wording without using the mic.
+4. Use **Stop listening** to end the session or change microphones. To record clips, opt in under **Microphone & clips** before starting. Download clips from **Recordings** before closing or refreshing; the app keeps up to the latest 30 clips or 32 MiB, whichever comes first, with a 10-minute maximum continuous clip.
 
-Keep the page open and the device awake while listening. For a microphone-free test, type a question and click **Ask**.
+Keep the page open and the device awake while listening. For a microphone-free test, type a question and click **Ask**, or try the **Practice round**. **Answer history** holds the latest 24 questions for this tab only. You can turn off automatic answer audio in **Voice & privacy** without disabling audio replay.
 
 ## Speech, answers, and recordings
 
@@ -33,9 +33,9 @@ Keep the page open and the device awake while listening. For a microphone-free t
 - Clips remain in the tab until you clear them or close the page. Downloaded copies are saved by your browser.
 - By default, your browser may process microphone audio through its speech service. **Recognize speech on this device** uses Chrome’s English language pack where supported.
 - The bundled SQLite database adds 100,000 Simple English Wikipedia topics and thousands of Wikidata facts about countries, cities, film directors, and authors. Built-in trivia also covers country and U.S. state capitals, the periodic table, sports, and history.
-- The app checks its database before using live Wikipedia or Wikidata. Turn off **Look up questions online** to prevent live Wikipedia/Wikidata searches. The loaded browser database runs on the device; the Python server remains an alternative. Browser speech recognition has its own internet and language-pack settings.
+- The app checks its database before using live Wikipedia or Wikidata. Online lookup is off by default. Turn on **Look up questions online** to search Wikipedia/Wikidata when a built-in answer is unavailable. The loaded browser database runs on the device; the Python server remains an alternative. Browser speech recognition has its own internet and language-pack settings.
 - Use **Download knowledge database** at the bottom of the app for a standard SQLite file. The snapshot sources, tables, and build instructions are in the [data notes](data/README.md).
-- Question detection uses the browser’s final transcript. Give the question a brief pause and repeat it if it was missed. For general knowledge, the app may read a relevant excerpt and link to the article.
+- Question detection uses the browser’s final transcript. Give the question a brief pause and repeat it if it was missed. For general knowledge, the app may read a relevant excerpt and link to the article. Excerpts and on-device AI suggestions are explicitly marked as unverified.
 - Recording continues while the app retries temporary speech-service interruptions. If permission is denied or the selected microphone disconnects, reconnect or choose an input and start again.
 - The bundled English voice generates audio in your browser without a system voice. The app falls back to your device’s text-to-speech voice if the bundled voice can’t play. Use **Test earbud audio** to confirm that sound reaches your earbuds.
 

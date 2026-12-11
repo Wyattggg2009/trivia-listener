@@ -9,7 +9,7 @@ const embeddedQuestion = /\b(?:(?:what|where|when|why|how)(?:'s|\s+(?:is|are|was
 const indirectEnding = /\b(?:about|knows?|knew|wonder|wondering|remembers?|forgot|forget|learn(?:s|ed|ing)?|find out|tell|told|saying|said|asked|explains?|whether)(?:\s+(?:me|us|you|exactly|already)){0,2}$/i;
 const incomplete = /\b(?:a|an|the|of|for|in|on|to|at|from|and|or|with|is|are|was|were|did|does|can|could|many|much)$/i;
 const locationQuestion = /^(?:what|which) (?:country|city|state|nation|continent|ocean|sea|region|year) (?:is|are|was|were) .+ in$/i;
-const sentenceBoundary = new Intl.Segmenter("en", { granularity: "sentence" });
+const sentenceBoundary = globalThis.Intl?.Segmenter ? new Intl.Segmenter("en", { granularity: "sentence" }) : null;
 
 export function normalizeQuestion(text) {
   return text.replaceAll("’", "'")
@@ -21,7 +21,9 @@ export function normalizeQuestion(text) {
 
 export function scanTranscript(transcript) {
   let fragment;
-  for (const { segment } of sentenceBoundary.segment(transcript.replaceAll("’", "'"))) {
+  const normalized = String(transcript ?? "").replaceAll("’", "'");
+  const sentences = sentenceBoundary?.segment(normalized) ?? normalized.split(/(?<=[?!.])\s+/).map(segment => ({ segment }));
+  for (const { segment } of sentences) {
     const line = segment.trim().replace(/[?!.]+$/, "").replace(/\s+/g, " ");
     const starts = [line, ...line.split(clauseBreak).slice(1)];
     for (const match of line.matchAll(embeddedQuestion)) {
