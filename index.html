@@ -6,8 +6,8 @@
   <meta name="description" content="A hands-free trivia listener that speaks answers and saves separate audio clips.">
   <meta name="theme-color" content="#f6f5fa">
   <title>Trivia Listener</title>
-  <link rel="stylesheet" href="styles.css">
-  <script type="module" src="app.js"></script>
+  <link rel="stylesheet" href="styles.css?v=math1">
+  <script type="module" src="app.js?v=math1"></script>
 </head>
 <body>
   <header class="top">
@@ -23,7 +23,7 @@
   <main class="shell">
     <section class="intro">
       <h1>Hands-free trivia</h1>
-      <p>Listen for a question, hear the answer, then keep listening.</p>
+      <p>Say or type a trivia question or calculation, like twenty percent of fifty.</p>
     </section>
 
     <div class="dashboard">
@@ -58,6 +58,8 @@
         <div class="answer-content" aria-live="polite" aria-atomic="true">
           <p class="question" id="question" hidden></p>
           <p class="answer-text empty" id="answer">Ask a trivia question to hear an answer.</p>
+          <p class="answer-kind" id="answer-kind" hidden></p>
+          <p class="answer-detail" id="answer-detail" hidden></p>
           <a id="source" class="source" target="_blank" rel="noopener noreferrer" hidden></a>
         </div>
         <form id="ask-form">

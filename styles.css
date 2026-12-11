@@ -160,3 +160,6 @@ footer { padding: 17px 1px 30px; font-size: .77rem; line-height: 1.5; color: var
 @media (prefers-reduced-motion: reduce) {
   .waveform i { transition: none; }
 }
+
+.answer-kind,.answer-detail{color:var(--muted);margin-top:.55rem;font-size:.86rem}
+.answer-kind{font-weight:700}

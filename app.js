@@ -1,6 +1,6 @@
-import { answerQuestion } from "./facts.js";
+import { answerQuestion } from "./facts.js?v=math1";
 import { openKnowledgeDatabase } from "./knowledge-client.js";
-import { scanTranscript, normalizeQuestion } from "./speech.js";
+import { resolveTranscript, normalizeQuestion } from "./speech.js?v=math1";
 import { audioAvailable, playVoice, prepareVoice, unlockAudio } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
@@ -207,6 +207,10 @@ function showAnswer(question, result) {
   ui.question.hidden = false;
   ui.answer.textContent = result?.text ?? "Looking up the answer…";
   ui.answer.classList.toggle("empty", !result);
+  $("answer-kind").hidden = !(result?.excerpt || result?.label === "Calculator");
+  $("answer-kind").textContent = result?.excerpt ? "Source context, not a confirmed answer" : result?.kind ? "Check the expression" : "Calculated on this device";
+  $("answer-detail").hidden = !result?.detail;
+  $("answer-detail").textContent = result?.detail ?? "";
   ui.source.hidden = !result?.url;
   if (result?.url) {
     ui.source.href = result.url;
@@ -236,7 +240,7 @@ async function respond(question, session = null) {
     clearTimeout(timeout);
   }
   if (state.lookup !== controller) return;
-  result.spoken ??= result.text;
+  result = { ...result, spoken: (result.excerpt ? "Possible answer context. " : "") + (result.spoken ?? result.text) };
   showAnswer(question, result);
   phase("speaking", "Reading answer", session ? "The mic stays paused while the answer plays." : "Playing through your device’s selected audio output.");
   const played = await speak(result.spoken);
@@ -285,6 +289,7 @@ function recognize(session, segment) {
   recognizer.lang = locale;
   recognizer.continuous = true;
   recognizer.interimResults = false;
+  recognizer.maxAlternatives = 3;
   if ("processLocally" in recognizer) recognizer.processLocally = session.local;
 
   function reconnect(interrupted = false) {
@@ -318,13 +323,10 @@ function recognize(session, segment) {
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index];
       if (!result.isFinal) continue;
-      const transcript = result[0].transcript;
       const now = performance.now();
       const pending = segment.pending;
-      let match = scanTranscript(transcript);
-      if (!match && pending && now - pending.updatedAt < 2500) {
-        match = scanTranscript(`${pending.text} ${transcript}`);
-      }
+      const match = resolveTranscript(Array.from(result).slice(0, 3),
+        pending && now - pending.updatedAt < 5200 ? pending.text : "");
       if (match?.question) {
         void respond(match.question, session);
         return;
