@@ -1,6 +1,7 @@
-import { answerQuestion } from "./facts.js?v=math1";
+import { answerQuestion } from "./facts.js?v=wiki2";
+import { createBrowserSnapshot } from "./browser-snapshot.js";
 import { openKnowledgeDatabase } from "./knowledge-client.js";
-import { resolveTranscript, normalizeQuestion } from "./speech.js?v=math1";
+import { resolveTranscript, normalizeQuestion } from "./speech.js?v=wiki2";
 import { audioAvailable, playVoice, prepareVoice, unlockAudio } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,16 @@ const ui = {
   local: $("local-voice"), online: $("online"),
   knowledge: $("knowledge"), knowledgeCount: $("knowledge-count"),
 };
-const database = openKnowledgeDatabase();
+const serverDatabase = openKnowledgeDatabase();
+const browserDatabase = createBrowserSnapshot();
+const database = {
+  info:serverDatabase.info,
+  async lookup(question, relation, signal) {
+    const local = await browserDatabase.lookup(question, relation, signal);
+    if (local || signal?.aborted) return local;
+    return serverDatabase.lookup(question, relation, signal);
+  }
+};
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const mediaDevices = navigator.mediaDevices;
 const chromeVersion = Number(/\bChrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0);
@@ -233,7 +243,7 @@ async function respond(question, session = null) {
   let result;
   try {
     result = await answerQuestion(normalizeQuestion(question), { online, signal: controller.signal, database });
-    result ??= { text: online ? "I couldn’t verify that answer." : "That’s outside the offline answers." };
+    result ??= { text: online ? "I couldn’t verify that answer. Try naming the topic or adding a clue." : "No match offline. Load the encyclopedia below or turn on full Wikipedia search." };
   } catch {
     result = { text: controller.signal.aborted ? "The lookup timed out." : "The online lookup is unavailable." };
   } finally {
@@ -514,9 +524,32 @@ ui.clear.addEventListener("click", () => {
 
 idle();
 prepareVoice();
-database.info.then((info) => {
-  if (!info) return;
+const loadWiki = $("load-wiki"), unloadWiki = $("unload-wiki"), wikiStatus = $("wiki-status");
+let wikiAttempt=0;
+function showKnowledge(info) {
   const format = new Intl.NumberFormat("en-US");
   ui.knowledgeCount.textContent = `${format.format(info.topics)} topics and ${format.format(info.facts)} facts`;
-  ui.knowledge.hidden = false;
+  ui.knowledge.querySelector("a").href=info.mode==="browser"?"data/knowledge.sqlite.gz":"knowledge.sqlite";
+  ui.knowledge.hidden=false;
+  loadWiki.hidden=info.mode==="browser";
+  unloadWiki.hidden=info.mode!=="browser";
+  wikiStatus.textContent=info.mode==="browser"?"Downloaded and ready. Search runs on this device.":"Full server encyclopedia connected.";
+}
+database.info.then(info=>{if(info&&!browserDatabase.info)showKnowledge(info);});
+loadWiki.addEventListener("click",async()=>{
+  const attempt=++wikiAttempt;
+  loadWiki.disabled=true;
+  unloadWiki.hidden=false;
+  wikiStatus.textContent="Downloading the encyclopedia. You can still ask questions.";
+  const info=await browserDatabase.open();
+  if(attempt!==wikiAttempt)return;
+  loadWiki.disabled=false;
+  if(info)showKnowledge(info);
+  else {unloadWiki.hidden=true;wikiStatus.textContent="Couldn’t open the encyclopedia. Check your connection and device memory, then try again.";}
 });
+unloadWiki.addEventListener("click",()=>{
+  wikiAttempt++;browserDatabase.close();
+  loadWiki.hidden=false;loadWiki.disabled=false;unloadWiki.hidden=true;ui.knowledge.hidden=true;
+  wikiStatus.textContent="Offline encyclopedia unloaded. Built-in facts and optional Wikipedia search still work.";
+});
+window.addEventListener("pagehide",event=>{if(!event.persisted)browserDatabase.close();});

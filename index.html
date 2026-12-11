@@ -6,8 +6,8 @@
   <meta name="description" content="A hands-free trivia listener that speaks answers and saves separate audio clips.">
   <meta name="theme-color" content="#f6f5fa">
   <title>Trivia Listener</title>
-  <link rel="stylesheet" href="styles.css?v=math1">
-  <script type="module" src="app.js?v=math1"></script>
+  <link rel="stylesheet" href="styles.css?v=wiki2">
+  <script type="module" src="app.js?v=wiki2"></script>
 </head>
 <body>
   <header class="top">
@@ -23,7 +23,7 @@
   <main class="shell">
     <section class="intro">
       <h1>Hands-free trivia</h1>
-      <p>Say or type a trivia question or calculation, like twenty percent of fifty.</p>
+      <p>Say or type a trivia question, calculation, or conversion. <a href="#encyclopedia">Encyclopedia options</a></p>
     </section>
 
     <div class="dashboard">
@@ -89,10 +89,17 @@
       <div class="settings-content">
         <label><input type="checkbox" id="local-voice"> Recognize speech on this device</label>
         <p>Requires a supported Chrome version and an English language pack. When off, your browser may send microphone audio to its speech service.</p>
-        <label><input type="checkbox" id="online" checked> Look up questions online</label>
+        <label><input type="checkbox" id="online" checked> Search the full English Wikipedia and Wikidata</label>
         <p>When the database has no match, this sends the question or search terms to Wikipedia or Wikidata. The app server receives detected questions for database lookup. Recorded clips stay in this tab.</p>
       </div>
     </details>
+    <section class="card wiki-panel" id="encyclopedia" aria-labelledby="wiki-title">
+      <h2 id="wiki-title">Encyclopedia</h2>
+      <p id="wiki-status" role="status">Search 100,000 topics on your device after a one-time download for this session. For broader coverage, leave Wikipedia and Wikidata search on in settings.</p>
+      <button type="button" class="button button-outline" id="load-wiki">Load offline encyclopedia (26 MB)</button>
+      <button type="button" class="button button-outline" id="unload-wiki" hidden>Unload encyclopedia</button>
+      <p><a href="data/README.md">Sources and licenses</a></p>
+    </section>
     <footer>
       <p>Keep this page open and your device awake while listening. Only record with everyone’s knowledge and consent.</p>
       <p class="knowledge" id="knowledge" hidden>

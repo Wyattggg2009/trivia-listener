@@ -1,4 +1,6 @@
+import { fastTopicAnswer } from "./glossary.js";
 import { eventFact, eventEvidence } from "./event-facts.js";
+import { practicalAnswer } from "./practical-answer.js";
 import { mathAnswer } from "./math-answer.js";
 import { extraFact } from "./extra-facts.js";
 import { questionVariants, answerClue, searchTerms } from "./questions.js";
@@ -177,7 +179,7 @@ function chemistryAnswer(question) {
 }
 
 function offlineAnswer(question) {
-  const direct = capitalAnswer(question) ?? chemistryAnswer(question) ?? eventFact(question) ?? extraFact(question);
+  const direct = capitalAnswer(question) ?? chemistryAnswer(question) ?? eventFact(question) ?? extraFact(question) ?? fastTopicAnswer(question);
   if (direct) return direct;
   for (const [pattern, answer, title] of builtIn) {
     if (pattern.test(question)) {
@@ -333,8 +335,37 @@ async function encyclopediaAnswer(question, entityName, signal, terms = question
   return best ?? null;
 }
 
+function encyclopediaTopic(question) {
+  const q = question.trim().replace(/[?!.]+$/,"");
+  let subject = q.match(/^(?:define|tell me about|what (?:is|are)|who (?:is|was|were)) (.+)$/i)?.[1];
+  if (!subject) return null;
+  subject=subject.replace(/^(?:a|an|the) /i,"");
+  if (subject.length>95 || subject.split(/\s+/).length>8 || /\b(?:first|largest|smallest|most|oldest|fastest|best|cause|capital|currency|inventor|movie was|population|president of|happened|vs)\b/i.test(subject)) return null;
+  return subject;
+}
+
+async function exactWikipediaTopic(subject, signal) {
+  const result = await query(wikipedia,{
+    action:"query", titles:subject, redirects:1, prop:"extracts|info|pageprops", exintro:1,
+    explaintext:1, exchars:850, inprop:"url", formatversion:2,
+  },signal);
+  const page=result.query?.pages?.[0];
+  if(!page?.extract || !page.fullurl || page.pageprops?.disambiguation !== undefined) return null;
+  const sentences=[...new Intl.Segmenter("en",{granularity:"sentence"}).segment(page.extract.trim().replace(/\s+/g," "))]
+    .map(({segment})=>segment.trim()).filter(s=>s.length>=20&&s.length<=320&&/[.!?]["')]*$/.test(s));
+  if(!sentences.length)return null;
+  return {text:sentences[0],detail:sentences[1],label:"Wikipedia",url:page.fullurl,excerpt:true};
+}
+
 async function onlineAnswer(question, relation, signal) {
-  if (!relation) return encyclopediaAnswer(question, null, signal);
+  if (!relation) {
+    const topic=encyclopediaTopic(question);
+    if (topic) {
+      try { const exact=await exactWikipediaTopic(topic,signal); if(exact)return exact; }
+      catch { signal.throwIfAborted(); }
+    }
+    return encyclopediaAnswer(question, null, signal);
+  }
 
   const requests = new AbortController();
   const requestSignal = AbortSignal.any([signal, requests.signal]);
@@ -369,10 +400,10 @@ async function onlineAnswer(question, relation, signal) {
 }
 
 export function quickAnswer(question) {
-  const calculation = mathAnswer(question);
+  const calculation = practicalAnswer(question) ?? mathAnswer(question);
   if (calculation) return calculation;
   for (const variant of questionVariants(question)) {
-    const direct = mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
+    const direct = practicalAnswer(variant) ?? mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
     if (direct) return direct;
   }
   const choices = String(question ?? "").match(/^(.+?)[?:]\s*(.{1,180})$/);
@@ -381,7 +412,7 @@ export function quickAnswer(question) {
   if (options.length < 2 || options.length > 5) return null;
   const normalizeOption = value => plain(value).replace(/^(?:a|b|c|d|e) (?=.)/, "").replace(/^the /, "");
   for (const variant of questionVariants(choices[1])) {
-    const direct = mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
+    const direct = practicalAnswer(variant) ?? mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
     const answerKey = direct && plain(direct.term ?? direct.text).replace(/^the /, "");
     if (answerKey && options.filter(option => normalizeOption(option) === answerKey).length === 1) return direct;
   }

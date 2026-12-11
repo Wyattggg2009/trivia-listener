@@ -163,3 +163,5 @@ footer { padding: 17px 1px 30px; font-size: .77rem; line-height: 1.5; color: var
 
 .answer-kind,.answer-detail{color:var(--muted);margin-top:.55rem;font-size:.86rem}
 .answer-kind{font-weight:700}
+
+.wiki-panel{margin-top:18px}.wiki-panel p{margin:9px 0;color:var(--muted)}.wiki-panel button{margin:5px 8px 5px 0}

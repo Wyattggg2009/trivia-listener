@@ -32,3 +32,9 @@ Keep the page open and the device awake while listening. For a microphone-free t
 ## Verify answer lookup
 
 Run `node --test` from the project folder with a current version of Node.js. Run `python3 -m unittest discover -s tests` to check the SQLite lookup.
+
+## Use the encyclopedia in your browser
+
+On the hosted site, open **Encyclopedia** and choose **Load offline encyclopedia**. It contains 100,000 Simple English Wikipedia topic introductions plus 5,623 Wikidata facts and searches on your device after download. It needs about 26 MB of data the first time. **Search the full English Wikipedia and Wikidata** is in Voice and privacy settings for broader coverage; searches send question text or search terms, not recordings.
+
+You can also ask for conversions, percent changes, discounts, tips, basic geometry, averages, medians, and school definitions without connecting to the encyclopedia. Examples: “Convert five miles to kilometers,” “What is the area of a triangle with base eight and height six?” and “What does osmosis mean?”
