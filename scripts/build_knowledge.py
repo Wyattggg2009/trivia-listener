@@ -44,7 +44,7 @@ _SECTION = re.compile(r"^={2,}\s*[^=]", re.M)
 _SKIP = ("list of ", "timeline of ", "index of ", "outline of ", "glossary of ")
 
 
-def clean_lead(wikitext):
+def clean_lead(wikitext, summary_limit=650):
     lead = _SECTION.split(wikitext, maxsplit=1)[0][:18000]
     code = mwparserfromhell.parse(lead)
     for link in code.filter_wikilinks(recursive=False):
@@ -66,9 +66,9 @@ def clean_lead(wikitext):
     size = 0
     for line in paragraphs[:2]:
         for fragment in sentences(line):
-            if not 20 <= len(fragment) <= 650 or not fragment.endswith((".", "?", "!")):
+            if not 20 <= len(fragment) <= summary_limit or not fragment.endswith((".", "?", "!")):
                 continue
-            if size + len(fragment) > 650:
+            if size + len(fragment) > summary_limit:
                 break
             summary.append(fragment)
             size += len(fragment) + 1
@@ -79,7 +79,7 @@ def clean_lead(wikitext):
     return " ".join(summary) if size >= 48 else ""
 
 
-def read_articles(db, dump, limit):
+def read_articles(db, dump, limit, summary_limit=650):
     articles = 0
     redirects = []
     with bz2.open(dump) as stream:
@@ -101,7 +101,7 @@ def read_articles(db, dump, limit):
                 elif articles < limit and title_key and not title_key.startswith(_SKIP):
                     rev = item.find(f"{namespace}revision")
                     if rev is not None:
-                        summary = clean_lead(rev.findtext(f"{namespace}text", ""))
+                        summary = clean_lead(rev.findtext(f"{namespace}text", ""), summary_limit)
                         if summary:
                             db.execute(
                                 "INSERT INTO article(title, title_key, summary, revision) VALUES (?, ?, ?, ?)",
@@ -140,7 +140,13 @@ def build(args):
         raw = Path(directory) / "knowledge.sqlite"
         with closing(sqlite3.connect(raw)) as db:
             db.executescript(SCHEMA)
-            read_articles(db, args.wikipedia_dump, args.limit)
+            read_articles(db, args.wikipedia_dump, args.limit, args.summary_limit)
+            if args.reuse_facts:
+                original = Path(directory) / "source.sqlite"
+                with gzip.open(args.reuse_facts, "rb") as packed, original.open("wb") as unpacked:
+                    shutil.copyfileobj(packed, unpacked)
+                db.execute("ATTACH DATABASE ? AS source", (str(original),))
+                db.execute("INSERT OR IGNORE INTO fact SELECT entity_key,property,qid,value,entity FROM source.fact")
             import_facts(db, args.wikidata)
             db.executescript("""
                 CREATE VIRTUAL TABLE article_index USING fts5(
@@ -167,6 +173,8 @@ if __name__ == "__main__":
     parser.add_argument("--wikipedia-dump", type=Path, required=True)
     parser.add_argument("--wikidata", type=Path, nargs="*", default=[])
     parser.add_argument("--snapshot", required=True, help="Date of the Simple English Wikipedia dump")
+    parser.add_argument("--reuse-facts", type=Path, help="Copy existing CC0 Wikidata fact rows from a gzip snapshot")
+    parser.add_argument("--summary-limit", type=int, default=650, choices=range(200, 1001), metavar="CHARS")
     parser.add_argument("--limit", type=int, default=100000)
     parser.add_argument("--output", type=Path, default=Path("data/knowledge.sqlite.gz"))
     build(parser.parse_args())

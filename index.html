@@ -20,7 +20,7 @@
       <p class="eyebrow"><i></i> THE TRIVIA STUDIO</p>
       <h1>Ready when<br class="small-only"> <em>you are.</em></h1>
       <p>Say or type a trivia question or a calculation. Get a short answer, with a source when available.</p>
-      <nav aria-label="Quick links"><a href="#practice">Practice round ↓</a><a href="#settings">Voice &amp; privacy ↓</a></nav>
+      <nav aria-label="Quick links"><a href="#practice">Practice round ↓</a><a href="#knowledge-library">Encyclopedia ↓</a><a href="#settings">Voice &amp; privacy ↓</a></nav>
     </section>
 
     <div class="dashboard">
@@ -61,6 +61,7 @@
             <button type="button" data-sample="Japan’s capital is what?">Geography</button>
             <button type="button" data-sample="When was the Titanic sink?">History</button>
             <button type="button" data-sample="What is twenty percent of fifty?">Math</button>
+            <button type="button" data-sample="Convert five miles to kilometers">Convert</button>
           </div>
         </form>
         <div class="answer-box" aria-live="polite" aria-atomic="true">
@@ -114,16 +115,19 @@
         <p>Optional commentary after answers. Leave off for the quickest response.</p>
         <label class="toggle"><input type="checkbox" id="ai-fallback" disabled> Try on-device AI when sources don’t answer</label>
         <p id="ai-status" role="status">Checking browser AI availability…</p>
-        <label class="toggle"><input type="checkbox" id="online"> Look up questions online</label>
+        <label class="toggle"><input type="checkbox" id="online"> Search the full English Wikipedia and Wikidata</label>
         <p>Off by default. Turning it on can send question text to Wikipedia or Wikidata. The optional Python server receives lookup text if connected; the browser database searches on-device.</p>
       </div>
     </details>
-    <section class="card knowledge-panel" aria-labelledby="knowledge-title">
-      <p class="eyebrow">KNOWLEDGE / OFFLINE</p><h2 id="knowledge-title">Answer library</h2>
+    <section class="card knowledge-panel" id="knowledge-library" aria-labelledby="knowledge-title">
+      <p class="eyebrow">KNOWLEDGE / OFFLINE</p><h2 id="knowledge-title">Encyclopedia</h2>
+      <p class="fine">Use offline for privacy, or turn on Wikipedia and Wikidata in Voice &amp; privacy for the widest coverage. Neither offline edition downloads until you choose it.</p>
       <p id="knowledge-status" role="status" aria-live="polite">Checking the knowledge database…</p>
-      <div class="actions"><button type="button" class="button secondary" id="load-snapshot" hidden>Load full browser knowledge</button>
+      <div class="actions"><button type="button" class="button secondary" id="load-snapshot" hidden>Load standard encyclopedia (100,000 topics · 26 MB)</button>
+      <button type="button" class="button secondary" id="load-expanded" hidden>Load expanded encyclopedia</button>
       <button type="button" class="button secondary" id="close-snapshot" hidden>Unload database</button></div>
-      <p class="fine" id="knowledge" hidden><span id="knowledge-count"></span> · <a href="knowledge.sqlite" download>Download knowledge database</a></p>
+      <p class="fine" id="knowledge" hidden><span id="knowledge-count"></span> <a href="knowledge.sqlite" download>Download knowledge database</a></p>
+      <p id="knowledge-attribution" class="fine" hidden><a href="data/README.md" target="_blank" rel="noopener">Knowledge sources and licenses</a></p>
     </section>
     <footer><span>Trivia Listener · Goldtide / 14</span><span>Keep this tab open for live listening.</span></footer>
   </main>

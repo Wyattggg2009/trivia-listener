@@ -356,7 +356,7 @@ function showAnswer(question, result) {
   $("copy-status").textContent = "";
   $("answer-kind").textContent = !result ? "SEARCHING"
     : result.excerpt ? "SOURCE CONTEXT · NOT VERIFIED"
-    : result.kind ?? (result.label ? "DIRECT MATCH" : "NO VERIFIED ANSWER");
+    : result.kind ?? (result.label === "Calculator" ? "CALCULATED ON THIS DEVICE" : result.label ? "DIRECT MATCH" : "NO VERIFIED ANSWER");
   copy.hidden = !result?.spoken;
   edit.hidden = !result;
   ui.question.textContent = `You asked: ${question.replace(/^You asked: /, "")}`;
@@ -739,16 +739,31 @@ localAIAvailability().then((availability) => {
 });
 const formatCount = new Intl.NumberFormat("en-US");
 let snapshotAttempt = 0;
+const expandedButton = $("load-expanded");
+let expandedCatalog = null;
+fetch(new URL("./data/expanded/catalog.json", document.baseURI),{credentials:"same-origin"})
+  .then(r=>r.ok&&r.headers.get("content-type")?.includes("application/json")?r.json():null)
+  .then(m=>{
+    if(!Number.isSafeInteger(m?.topics)||m.topics<=100000||!Number.isSafeInteger(m.compressedBytes))return;
+    expandedCatalog=m;
+    expandedButton.textContent=`Load expanded encyclopedia (${formatCount.format(m.topics)} topics · ${Math.ceil(m.compressedBytes/1e6)} MB)`;
+    if(!ui.loadSnapshot.disabled) expandedButton.hidden=false;
+  }).catch(()=>{});
 function showDatabase(info) {
   ui.knowledgeStatus.textContent = info.mode === "browser"
-    ? "Full SQLite knowledge loaded on this device. Local searches do not send questions to a server."
+    ? `Full SQLite knowledge loaded on this device. ${info.edition === "expanded" ? "Expanded encyclopedia is active." : "Standard encyclopedia is active."}`
     : "Full server knowledge database connected.";
   ui.knowledgeCount.textContent = `${formatCount.format(info.topics)} topics and ${formatCount.format(info.facts)} facts`;
   ui.knowledge.hidden = false;
-  ui.knowledge.querySelector("a").href = info.mode === "browser" ? "data/knowledge.sqlite.gz" : "knowledge.sqlite";
+  const download=ui.knowledge.querySelector("a");
+  download.hidden=info.edition==="expanded";
+  download.href = info.mode === "browser" ? "data/knowledge.sqlite.gz" : "knowledge.sqlite";
+  $("knowledge-attribution").hidden=false;
   ui.knowledge.querySelector("a").textContent = info.mode === "browser" ? "Download compressed knowledge database" : "Download knowledge database";
   ui.loadSnapshot.hidden = true;
   ui.closeSnapshot.hidden = info.mode !== "browser";
+  expandedButton.disabled=false;
+  expandedButton.hidden=!expandedCatalog||info.edition==="expanded";
 }
 function basicMode(message = "Built-in facts and optional web lookup are available. Load the full database to search locally.") {
   ui.knowledgeStatus.textContent = message;
@@ -756,18 +771,27 @@ function basicMode(message = "Built-in facts and optional web lookup are availab
   ui.loadSnapshot.hidden = false;
   ui.loadSnapshot.disabled = false;
   ui.closeSnapshot.hidden = true;
+  expandedButton.disabled = false;
+  expandedButton.hidden = !expandedCatalog;
 }
 database.info.then(info => info ? showDatabase(info) : basicMode());
-ui.loadSnapshot.addEventListener("click", async () => {
+async function loadEncyclopedia(edition) {
   const attempt = ++snapshotAttempt;
+  browserDatabase.close();
   ui.loadSnapshot.disabled = true;
+  expandedButton.disabled=true;
   ui.closeSnapshot.hidden = false;
-  ui.knowledgeStatus.textContent = "Downloading and opening the full knowledge database. You can still ask questions.";
-  const info = await browserDatabase.open();
+  ui.knowledge.hidden = true;
+  ui.knowledgeStatus.textContent = edition==="expanded"
+    ? "Downloading the expanded encyclopedia. Keep this tab open; you can still ask questions."
+    : "Downloading the standard encyclopedia. You can still ask questions.";
+  const info = await browserDatabase.open(edition);
   if (attempt !== snapshotAttempt) return;
   if (info) showDatabase(info);
-  else basicMode("Full database could not load. Use the prepared static build and check device memory or connection.");
-});
+  else basicMode("The encyclopedia couldn’t open. Try the standard edition or check your connection and device memory.");
+}
+ui.loadSnapshot.addEventListener("click",()=>void loadEncyclopedia("standard"));
+expandedButton.addEventListener("click",()=>void loadEncyclopedia("expanded"));
 ui.closeSnapshot.addEventListener("click", () => {
   snapshotAttempt++;
   browserDatabase.close();

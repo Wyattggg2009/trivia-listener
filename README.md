@@ -46,3 +46,7 @@ The development workflow runs Node 22 tests, Python snapshot tests, integrity ve
 ## Math in the browser
 
 Type or say calculations such as `what is twenty percent of fifty`, `(3 + 5) ÷ 2`, or `solve 2x + 3 = 11`. The calculator runs locally before any lookup. It supports arithmetic, fractions, decimals, percentages, powers, square roots, and linear equations in x. It does not solve open-ended word problems or nonlinear equations.
+
+## Encyclopedia coverage
+
+Built-in facts, unit conversions, geometry, basic statistics, and everyday math run locally. The optional standard download contains 100,000 Simple English Wikipedia topic leads and 5,623 Wikidata facts. When an expanded catalog is installed, it is a separate opt-in download. The online switch uses the full English Wikipedia and Wikidata query interfaces; this sends the question or topic text to those services, not the recordings. See [knowledge data notes](data/README.md) for coverage and licensing.

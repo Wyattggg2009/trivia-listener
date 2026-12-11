@@ -28,6 +28,15 @@ function wordsNumber(words) {
   return String(total + group) + "." + tail.map(w=>numbers.get(w)).join("");
 }
 
+export function readNumber(value) {
+  const raw=String(value ?? "").toLowerCase().trim().replace(/(?<=\d),(?=\d{3}(?:\D|$))/g,"");
+  if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return Number(raw);
+  const sign=raw.startsWith("negative ") ? -1 : 1;
+  const words=raw.replace(/^negative /,"").replaceAll("-"," ");
+  const n=wordsNumber(words);
+  return n==null ? NaN : sign*Number(n);
+}
+
 function normalizeMath(question) {
   let s = String(question ?? "").trim().toLowerCase().replace(/[?!]$/, "").replace(/\.$/, "");
   let asked = false;

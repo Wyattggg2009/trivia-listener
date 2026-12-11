@@ -6,7 +6,7 @@ export function questionVariants(input) {
   q = q.replace(/^(?:(?:okay|ok|so|well|um|uh|alright|hey trivia listener)[,\s]+)+/i, "");
   q = q.replace(/^(?:can|could|would) you (?:please )?(?:tell me|tell us|answer|say|explain)\s+/i, "")
     .replace(/^(?:do|does) (?:you|anyone|anybody|someone) know\s+/i, "")
-    .replace(/^(?:please )?(?:tell me|tell us|give me|i want to know)\s+/i, "")
+    .replace(/^(?:please )?(?:tell me(?! about\b)|tell us(?! about\b)|give me|i want to know)\s+/i, "")
     .replace(/^(?:any idea|i(?: am|'m) wondering|i wonder)\s+/i, "")
     .replace(/^(?:(?:the |my )?question is|next question|trivia question)\s*[:,]?\s+/i, "")
     .replace(/^(what|who|where|when|how)'s\b/i, "$1 is")
@@ -18,6 +18,18 @@ export function questionVariants(input) {
   };
   // Rewrites are deliberately narrow: no guessed missing subject or changed negation.
   const rewrites = [
+    [/^explain what (.+?) (?:is|are)$/i, "Define $1"],
+    [/^what does (.+?) mean$/i, "Define $1"],
+    [/^(?:what is the meaning of|give (?:me|us) (?:a|the) definition of|explain what) (.+)$/i, "Define $1"],
+    [/^what can you tell me about (.+)$/i, "Tell me about $1"],
+    [/^(?:what|which) (?:country|nation) is home to (.+)$/i, "What country is $1 in"],
+    [/^(.+?) (?:was|were) born (?:in )?(what year|when)$/i, "What year was $1 born"],
+    [/^(.+?) (?:was|were) (?:first )?published (?:in )?(?:what year|when)$/i, "When was $1 published"],
+    [/^(?:which|what) (?:person|author) (?:wrote|authored) (.+)$/i, "Who wrote $1"],
+    [/^who (?:was|is) (?:responsible for |credited with )?(?:writing|authoring) (.+)$/i, "Who wrote $1"],
+    [/^who (?:was|is) (?:responsible for |credited with )?(?:directing) (.+)$/i, "Who directed $1"],
+    [/^what (?:kind|type) of currency (?:does|did) (.+?) use$/i, "What currency does $1 use"],
+    [/^what language is official in (.+)$/i, "What is the official language of $1"],
     [/^((?:in )?what year|when|(?:on )?what date) was (.+?) (sink|die|begin|start|end|fall)$/i, "$1 did $2 $3"],
     [/^(?:what|which) (?:planet|animal|bird|country|city|ocean|mountain) (?:is|would be) (?:the )?((?:largest|biggest|smallest|fastest|highest|tallest|hottest|closest|nearest|warmest)\b.*)$/i, (_, tail) => {
       const kind = q.match(/^(?:what|which) (\w+)/i)[1];

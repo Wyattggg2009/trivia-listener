@@ -13,10 +13,11 @@ export function spellingFor(result) {
     && /\b(?:is|has|was|have|received|because|of the|typically|measured|and|yes|no|usually|most)\b/i.test(stripped))) return null;
   const chars = (word) => [...word.toUpperCase()];
   const shown = words.map(word => chars(word).join(" · ")).join(" / ");
+  const numeric=/^[+-]?\d+(?:\.\d+)?$/.test(stripped);
   const spoken = words.map(word => chars(word).map(char => {
     if (/[A-Z]/.test(char)) return names[char.charCodeAt(0) - 65];
     if (/\d/.test(char)) return digits[Number(char)];
-    return char === "'" ? "apostrophe" : char === "-" ? "hyphen" : "period";
+    return char === "'" ? "apostrophe" : char === "-" ? (numeric ? "minus" : "hyphen") : (numeric ? "point" : "period");
   }).join(", ")).join(". Next word. ");
   return { shown, spoken: "Spelled: " + spoken + "." };
 }
