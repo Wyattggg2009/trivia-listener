@@ -1,4 +1,4 @@
-import { quickAnswer } from "./facts.js?v=wiki2";
+import { quickAnswer } from "./facts.js?v=mathvoice3";
 const leadIn = /^(?:(?:hey(?: trivia(?: listener)?)?|okay|ok|so|well|and|but|now|um|uh|alright)[,\s]+)+/i;
 const request = /^(?:can|could|would) (?:you|anyone|somebody) (?:please )?(?:tell me(?! about\b)|say|answer|remember)\s+/i;
 const indirect = /^(?:(?:does|do) (?:anyone|anybody|someone|you) know|any idea|i wonder|i am wondering|i'm wondering)\s+/i;

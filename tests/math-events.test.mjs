@@ -37,7 +37,7 @@ test("calculator handles actual typed or spoken questions without web calls", as
     assert.equal((await answerQuestion(question,{online:true})).text, answer, question);
   }
   assert.match(quickAnswer("9 divided by 0").text,/can’t divide by zero/);
-  assert.equal(quickAnswer("solve x squared = 4").kind,"CHECK THE EXPRESSION");
+  assert.equal(quickAnswer("solve x squared = 4").text,"x = -2 or 2");
   assert.equal(requests.mock.callCount(), 0);
   assert.equal(scanTranscript("twenty five percent of eighty").question,"twenty five percent of eighty?");
   assert.equal(scanTranscript("what is two plus").fragment,"what is two plus");

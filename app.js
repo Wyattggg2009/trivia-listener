@@ -1,7 +1,7 @@
-import { answerQuestion } from "./facts.js?v=wiki2";
+import { answerQuestion } from "./facts.js?v=mathvoice3";
 import { createBrowserSnapshot } from "./browser-snapshot.js";
 import { openKnowledgeDatabase } from "./knowledge-client.js";
-import { resolveTranscript, normalizeQuestion } from "./speech.js?v=wiki2";
+import { resolveTranscript, normalizeQuestion } from "./speech.js?v=mathvoice3";
 import { audioAvailable, playVoice, prepareVoice, unlockAudio } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);

@@ -1,3 +1,4 @@
+import { advancedMath } from "./advanced-math.js?v=mathvoice3";
 import { fastTopicAnswer } from "./glossary.js";
 import { eventFact, eventEvidence } from "./event-facts.js";
 import { practicalAnswer } from "./practical-answer.js";
@@ -400,10 +401,10 @@ async function onlineAnswer(question, relation, signal) {
 }
 
 export function quickAnswer(question) {
-  const calculation = practicalAnswer(question) ?? mathAnswer(question);
+  const calculation = practicalAnswer(question) ?? advancedMath(question) ?? mathAnswer(question);
   if (calculation) return calculation;
   for (const variant of questionVariants(question)) {
-    const direct = practicalAnswer(variant) ?? mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
+    const direct = practicalAnswer(variant) ?? advancedMath(variant) ?? mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
     if (direct) return direct;
   }
   const choices = String(question ?? "").match(/^(.+?)[?:]\s*(.{1,180})$/);
@@ -412,7 +413,7 @@ export function quickAnswer(question) {
   if (options.length < 2 || options.length > 5) return null;
   const normalizeOption = value => plain(value).replace(/^(?:a|b|c|d|e) (?=.)/, "").replace(/^the /, "");
   for (const variant of questionVariants(choices[1])) {
-    const direct = practicalAnswer(variant) ?? mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
+    const direct = practicalAnswer(variant) ?? advancedMath(variant) ?? mathAnswer(variant) ?? offlineAnswer(plain(variant)) ?? answerClue(variant);
     const answerKey = direct && plain(direct.term ?? direct.text).replace(/^the /, "");
     if (answerKey && options.filter(option => normalizeOption(option) === answerKey).length === 1) return direct;
   }
